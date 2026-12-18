@@ -1,0 +1,14 @@
+# shortcut: manual trigger only and no secrets or dependencies, add them with the cron line in Step 5
+name: daily
+on:
+  workflow_dispatch:
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python data/refresh_nbadb.py
+      - run: python data/schedule_update.py
