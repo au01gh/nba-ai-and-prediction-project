@@ -1,99 +1,326 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
+import "./chat.css";
+import { DAILY_LIMIT, readUsed, useUsed, writeUsed } from "./quota";
 
-type Message = { role: "user" | "assistant"; content: string };
+type Message = {
+  role: "user" | "assistant";
+  content: string;
+  status?: "error" | "stopped";
+};
+
+const MAX_CHARS = 20_000; // the API rejects longer messages
+
+const SUGGESTIONS = [
+  "Who has the edge tonight?",
+  "What does net rating tell me?",
+  "How does rest affect results?",
+];
+
+const ICONS = {
+  send: "M12 19V5M5 12l7-7 7 7",
+  stop: "M8 5h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z",
+  copy: "M11.5 9h6a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1-2.5 2.5h-6A2.5 2.5 0 0 1 9 17.5v-6A2.5 2.5 0 0 1 11.5 9zM5 15V6.5A1.5 1.5 0 0 1 6.5 5H15",
+  redo: "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  plus: "M12 5v14M5 12h14",
+};
+
+function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      return;
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1400);
+  }
+  return (
+    <button type="button" className="cb-act" onClick={copy}>
+      <Icon name={copied ? "check" : "copy"} />
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
 
 export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
-
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const used = useUsed();
+  const request = useRef<AbortController | null>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const follow = useRef(true);
 
-  async function send() {
-    const content = input.trim();
-    if (!content || busy) return;
-    const history: Message[] = [...messages, { role: "user", content }];
-    setMessages(history);
-    setInput("");
-    setError("");
+  const left = Math.max(0, DAILY_LIMIT - used);
+  const locked = left === 0 && !busy;
+
+  useEffect(() => {
+    if (follow.current) log.current?.scrollTo({ top: log.current.scrollHeight });
+  }, [messages, busy]);
+
+  useEffect(() => {
+    if (!box.current) return;
+    box.current.style.height = "auto";
+    box.current.style.height = `${Math.min(box.current.scrollHeight, 160)}px`;
+  }, [input]);
+
+  async function run(history: Message[], countIt: boolean) {
+    const controller = new AbortController();
+    request.current = controller;
+    follow.current = true;
+    if (countIt) writeUsed(readUsed() + 1);
     setBusy(true);
+    let reply = "";
+    let status: Message["status"];
+    const show = () => setMessages([...history, { role: "assistant", content: reply, status }]);
+    show();
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history.slice(-20) }),
+        body: JSON.stringify({
+          messages: history
+            .filter((m) => m.content)
+            .slice(-20)
+            .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_CHARS) })),
+        }),
+        signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(`API returned ${res.status}`);
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
-      let reply = "";
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
         reply += decoder.decode(value, { stream: true });
-        setMessages([...history, { role: "assistant", content: reply }]);
+        if (request.current === controller) show();
       }
       if (!reply) throw new Error("Empty reply");
     } catch (e) {
-      console.error(e);
-      setError("Something went wrong. Please try again.");
-    } finally {
-      setBusy(false);
+      status = controller.signal.aborted ? "stopped" : "error";
+      if (status === "error") {
+        console.error(e);
+        // A question that failed before any answer is free.
+        if (countIt && !reply) writeUsed(readUsed() - 1);
+      }
     }
+    if (request.current !== controller) return; // "New chat" was pressed
+    show();
+    setBusy(false);
+    box.current?.focus({ preventScroll: true });
+  }
+
+  function send(text: string) {
+    const content = text.trim();
+    if (!content || busy || readUsed() >= DAILY_LIMIT) return;
+    setInput("");
+    run([...messages, { role: "user", content }], true);
+  }
+
+  function retry() {
+    if (busy || locked) return;
+    // A failed question was not counted, so count it now.
+    run(messages.slice(0, -1), !messages.at(-1)?.content);
+  }
+
+  function newChat() {
+    request.current?.abort();
+    request.current = null;
+    setMessages([]);
+    setInput("");
+    setBusy(false);
+    box.current?.focus();
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 p-4">
-      <h1 className="text-xl font-semibold">NBA AI</h1>
-      <ul aria-live="polite" aria-busy={busy} className="flex flex-1 flex-col gap-3">
-        {messages.map((m, i) => (
-          <li
-            key={i}
-            className={`max-w-[80%] break-words rounded-lg px-3 py-2 ${
-              m.role === "user"
-                ? "self-end whitespace-pre-wrap bg-foreground text-background"
-                : "self-start space-y-3 border border-foreground/20 [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
-            }`}
-          >
-            <span className="sr-only">
-              {m.role === "user" ? "You: " : "Assistant: "}
-            </span>
-            {m.role === "user" ? (
-              m.content
-            ) : (
-              // No images: a reply could use one to send data to another site.
-              <Markdown disallowedElements={["img"]}>{m.content}</Markdown>
-            )}
-          </li>
-        ))}
-      </ul>
-      {busy && messages.at(-1)?.role === "user" && <p role="status">Thinking...</p>}
-      {error && <p role="alert">{error}</p>}
-      <form
-        className="sticky bottom-0 flex gap-2 bg-background py-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send();
+    <main className={`cb ${locked ? "cb-locked" : ""} ${left === 1 ? "cb-low" : ""}`}>
+      <header className="cb-head">
+        <div className="cb-avatar">
+          <span className="dot" />
+        </div>
+        <div className="cb-title">
+          <h1>Courtside</h1>
+          <span>{locked ? "Offline" : "Online"}</span>
+        </div>
+        <div
+          className={`cb-quota ${left === 1 ? "low" : ""} ${left === 0 ? "out" : ""}`}
+          title="Questions left today"
+        >
+          <span className="pips">
+            {Array.from({ length: DAILY_LIMIT }, (_, i) => (
+              <i key={i} className={i < left ? "on" : ""} />
+            ))}
+          </span>
+          {left} left
+        </div>
+        <button
+          type="button"
+          className="cb-icon-btn"
+          title="New chat"
+          aria-label="New chat"
+          onClick={newChat}
+        >
+          <Icon name="plus" />
+        </button>
+      </header>
+
+      <div
+        ref={log}
+        className="cb-log"
+        role="log"
+        aria-live="polite"
+        aria-busy={busy}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
         }}
       >
-        <input
-          aria-label="Message"
-          className="min-w-0 flex-1 rounded-lg border border-foreground/50 px-3 py-2"
-          placeholder="Ask about an NBA team"
-          maxLength={20000}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-        />
-        <button
-          disabled={busy}
-          className="rounded-lg bg-foreground px-4 py-2 text-background disabled:opacity-50"
+        {messages.length === 0 && (
+          <div className="cb-hero">
+            <div className="cb-avatar" />
+            <h2>Got any NBA questions?</h2>
+            <p>
+              {locked
+                ? "Daily limit reached. Back online tomorrow."
+                : "Ask about teams, matchups, or predictions."}
+            </p>
+            <div className="cb-chips">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className="cb-chip"
+                  disabled={locked}
+                  onClick={() => send(s)}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="cb-col">
+          {messages.map((m, i) => {
+            if (m.role === "user")
+              return (
+                <div key={i} className="cb-msg user">
+                  <div className="cb-body">
+                    <span className="sr-only">You: </span>
+                    {m.content}
+                  </div>
+                </div>
+              );
+            const last = i === messages.length - 1;
+            const streaming = busy && last;
+            return (
+              <div key={i} className={`cb-msg bot ${m.status === "error" ? "err" : ""}`}>
+                <div className="cb-avatar sm" />
+                <div className={`cb-body ${streaming ? "cb-streaming" : ""}`}>
+                  <span className="sr-only">Courtside: </span>
+                  {m.content ? (
+                    <div className="cb-prose">
+                      {/* No images: a reply could use one to send data to another site. */}
+                      <Markdown disallowedElements={["img"]}>{m.content}</Markdown>
+                    </div>
+                  ) : streaming ? (
+                    <div className="cb-typing" role="img" aria-label="Thinking">
+                      <i />
+                      <i />
+                      <i />
+                    </div>
+                  ) : (
+                    <p>{m.status === "error" ? "Something went wrong. Try again." : "Stopped."}</p>
+                  )}
+                  {!streaming && (
+                    <div className="cb-actions">
+                      {m.content && <CopyButton text={m.content} />}
+                      {last && (m.content || m.status === "error") && (
+                        <button type="button" className="cb-act retry" onClick={retry}>
+                          <Icon name="redo" />
+                          Retry
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          {locked && messages.length > 0 && (
+            <div className="cb-note">
+              You used all {DAILY_LIMIT} questions today. Back online tomorrow.
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="cb-foot">
+        <form
+          className="cb-box"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(input);
+          }}
         >
-          Send
-        </button>
-      </form>
+          <textarea
+            ref={box}
+            className="cb-input"
+            rows={1}
+            aria-label="Message"
+            placeholder={locked ? "Back online tomorrow" : "Ask anything"}
+            maxLength={MAX_CHARS}
+            disabled={locked}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send(input);
+              }
+            }}
+          />
+          {busy ? (
+            <button
+              key="stop"
+              type="button"
+              className="cb-send stop"
+              aria-label="Stop"
+              onClick={() => request.current?.abort()}
+            >
+              <Icon name="stop" />
+            </button>
+          ) : (
+            <button
+              key="send"
+              type="submit"
+              className="cb-send"
+              aria-label="Send"
+              disabled={locked || !input.trim()}
+            >
+              <Icon name="send" />
+            </button>
+          )}
+        </form>
+        <div className="cb-hint">
+          {locked
+            ? "Daily limit reached. Resets at midnight."
+            : "Enter to send / Shift + Enter for a new line"}
+        </div>
+      </div>
     </main>
   );
 }
