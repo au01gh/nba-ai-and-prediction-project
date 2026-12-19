@@ -17,6 +17,6 @@ jobs:
           if [ $(( (now - last) / 86400 )) -ge 45 ]; then
             git config user.name "keepalive-bot"
             git config user.email "keepalive@users.noreply.github.com"
-            git commit --allow-empty -m "chore: keepalive"
+            git commit --allow-empty -m "keep scheduled workflows active"
             git push
           fi

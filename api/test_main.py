@@ -15,6 +15,11 @@ def broken(messages):
 
 assert client.get("/api/health").json() == {"status": "ok"}
 
+site = "https://nba-ai-and-predicition-project.vercel.app"
+for origin, allowed in ((site, site), ("https://evil.example", None)):
+    got = client.get("/api/health", headers={"Origin": origin})
+    assert got.headers.get("access-control-allow-origin") == allowed
+
 main.ask = lambda messages: iter(["Hel", "lo"])
 assert client.post("/chat", json=question).text == "Hello"
 
