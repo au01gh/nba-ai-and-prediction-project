@@ -27,7 +27,7 @@ Where the two overlap they agree: 3 of 14,199 shared regular season games have d
 
 ## Output
 
-`python data/trim_raw.py` downloads the source files (no Kaggle login needed), checks them, writes Parquet to `data/out` (not in git) and uploads a copy to the private Hugging Face dataset `nba-raw`. It needs `pip install -r data/requirements.txt` and `HF_TOKEN`.
+`python data/trim_raw.py` downloads the source files (no Kaggle login needed), checks them, writes Parquet to `data/out` (not in git) and uploads a copy to the private Hugging Face dataset `nba-ai-and-prediction-project`. It needs `pip install -r data/requirements.txt` and `HF_TOKEN`.
 
 | File | Rows | Columns |
 |---|---|---|
