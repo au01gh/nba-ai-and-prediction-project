@@ -1,7 +1,7 @@
 """Download the Eoin Moore dataset and keep regular season games from 2010-11 on.
 
 Writes teams, games and team_box as Parquet to data/out, then uploads them to the
-private Hugging Face dataset nba-raw. Needs HF_TOKEN in .env or the environment.
+private Hugging Face dataset nba-ai-and-prediction-project. Needs HF_TOKEN in .env or the environment.
 Run with: python data/trim_raw.py
 """
 import os
@@ -102,13 +102,17 @@ def check(teams, games, box):
 
 def upload():
     api = HfApi(token=os.environ["HF_TOKEN"])
-    repo = f"{api.whoami()['name']}/nba-raw"
+    repo = f"{api.whoami()['name']}/nba-ai-and-prediction-project"
     api.create_repo(repo, repo_type="dataset", private=True, exist_ok=True)
     # exist_ok skips the private flag when the repo is already there.
     if not api.dataset_info(repo).private:
         raise SystemExit(f"{repo} is public, not uploading")
     api.upload_folder(
-        folder_path=OUT, repo_id=repo, repo_type="dataset", allow_patterns="*.parquet"
+        folder_path=OUT,
+        repo_id=repo,
+        repo_type="dataset",
+        allow_patterns="*.parquet",
+        commit_message="upload data using huggingface_hub",
     )
     print("uploaded to", repo)
 
