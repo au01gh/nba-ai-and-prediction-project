@@ -1,0 +1,46 @@
+import logging
+from itertools import chain
+from typing import Annotated, Literal
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from openai import OpenAIError
+from pydantic import BaseModel, Field
+
+from llm import ask
+
+app = FastAPI()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_methods=["POST"],
+    allow_headers=["Content-Type"],
+)
+
+
+class Message(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=20_000)
+
+
+class ChatRequest(BaseModel):
+    messages: Annotated[list[Message], Field(min_length=1, max_length=50)]
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
+
+
+# shortcut: no login or daily limit, add both (Step 8) before sharing the public URL
+@app.post("/chat")
+def chat(body: ChatRequest):
+    reply = ask([m.model_dump() for m in body.messages])
+    try:
+        # Wait for the first chunk so a failed model call returns an error, not an empty 200.
+        first = next(reply, "")
+    except OpenAIError:  # LiteLLM's errors all inherit from this
+        logging.exception("model call failed")
+        raise HTTPException(502, "The model is unavailable. Try again in a minute.")
+    return StreamingResponse(chain([first], reply), media_type="text/plain")

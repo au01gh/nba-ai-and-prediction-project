@@ -1,0 +1,28 @@
+"""Run with: python test_main.py (no network or API key needed)"""
+from fastapi.testclient import TestClient
+from openai import OpenAIError
+
+import main
+
+client = TestClient(main.app)
+question = {"messages": [{"role": "user", "content": "hi"}]}
+
+
+def broken(messages):
+    raise OpenAIError("secret detail")
+    yield
+
+
+assert client.get("/api/health").json() == {"status": "ok"}
+
+main.ask = lambda messages: iter(["Hel", "lo"])
+assert client.post("/chat", json=question).text == "Hello"
+
+main.ask = broken
+failed = client.post("/chat", json=question)
+assert failed.status_code == 502 and "secret" not in failed.text
+
+for bad in ([], [{"role": "system", "content": "x"}], [{"role": "user", "content": ""}]):
+    assert client.post("/chat", json={"messages": bad}).status_code == 422
+
+print("ok")
