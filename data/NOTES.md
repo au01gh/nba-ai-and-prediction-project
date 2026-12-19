@@ -1,0 +1,52 @@
+# Data notes
+
+Checked on 2026-12-19.
+
+## Decision
+
+The data comes from [Historical NBA Data and Player Box Scores](https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores) by Eoin Moore (CC0, updated nightly).
+
+The first choice was [nbadb](https://www.kaggle.com/datasets/wyattowalsh/basketball). It was rejected because it is out of date:
+
+- Its newest game in `game.csv` is 2023-06-12, and four other game files end at the same season.
+- It has no 2012-13 regular season games.
+- Its last Kaggle update was 2026-06-29, and its GitHub daily update has no successful run.
+- Its 2.3 GB SQLite file was not checked.
+
+Where the two overlap they agree: 3 of 14,199 shared regular season games have different scores.
+
+## Day 1 questions
+
+| Question | Answer |
+|---|---|
+| Newest game date | 2026-12-18 |
+| One row per team per game with points, shooting, rebounds and turnovers? | Yes, `TeamStatistics.csv` |
+| Clutch and play-by-play filled in? | Play-by-play yes, 19 million rows (`PlayByPlay.parquet`). No ready-made clutch table, so clutch numbers would be computed from it. |
+| File size, and is there Parquet? | 1.9 GB in total. The three files used here are 48 MB of CSV. Play-by-play is Parquet (944 MB). |
+| Future schedule rows? | Yes, `LeagueSchedule26_27.csv`. 820 regular season games not yet played, through 2027-04-11. |
+
+## Output
+
+`python data/trim_raw.py` downloads the source files (no Kaggle login needed), checks them, writes Parquet to `data/out` (not in git) and uploads a copy to the private Hugging Face dataset `nba-raw`. It needs `pip install -r data/requirements.txt` and `HF_TOKEN`.
+
+| File | Rows | Columns |
+|---|---|---|
+| `teams` | 30 | team_id, name, abbreviation |
+| `games` | 19,528 | game_id, game_date, season, home_team_id, away_team_id, home_pts, away_pts, home_win |
+| `team_box` | 39,056 | game_id, team_id, is_home, pts, fgm, fga, fg3m, fg3a, ftm, fta, oreb, dreb, ast, tov |
+
+Regular season only, 2010-11 to 2026-27 so far. Full seasons have 1,230 games. The exceptions are 2011-12 (990), 2012-13 (1,229), 2019-20 (1,059) and 2020-21 (1,080).
+
+## Source quirks
+
+Handled in `trim_raw.py`:
+
+- `gameType` is blank for most of 2021-22, and NBA Cup games have their own label in 2023-24. Regular season games are picked by game ID instead (prefix `002`).
+- Postponed games can leave an extra box score row with team ID 0 (0022500651 and 0022500652).
+- Game 0021000028 is listed as 90-90. Memphis won 91-90 by its quarter scores and shooting line.
+- The Spurs are abbreviated `SAN`. This is changed to `SAS`.
+- The team list includes All-Star and overseas teams.
+
+Left as is:
+
+- In 0021700732 (Suns) and 0021100676 (Pacers) the points are 1 or 2 off what the shooting line adds up to. The final scores are used.
