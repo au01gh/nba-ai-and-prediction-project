@@ -1,6 +1,7 @@
 """get_team_stats: one team's record and scoring in one regular season, with optional filters."""
 
 import re
+from functools import cache
 
 from db import query
 
@@ -67,7 +68,9 @@ TOOL = {
 }
 
 SQL = """
-with tg as (
+with s as (
+  select coalesce(%(season)s::text, max(season)) as season from games
+), tg as (
   select g.game_date,
          g.home_team_id = %(team)s as is_home,
          case when g.home_team_id = %(team)s then g.away_team_id else g.home_team_id end as opp,
@@ -75,12 +78,13 @@ with tg as (
          case when g.home_team_id = %(team)s then g.away_pts else g.home_pts end as pa,
          g.game_date - lag(g.game_date) over (order by g.game_date) as rest
   from games g
-  where g.season = %(season)s and %(team)s in (g.home_team_id, g.away_team_id)
+  where g.season = (select season from s) and %(team)s in (g.home_team_id, g.away_team_id)
 ), defense as (
   select team_id, rank() over (order by avg(allowed)) as rk
-  from (select home_team_id as team_id, away_pts as allowed from games where season = %(season)s
+  from (select home_team_id as team_id, away_pts as allowed from games
+        where season = (select season from s)
         union all
-        select away_team_id, home_pts from games where season = %(season)s) x
+        select away_team_id, home_pts from games where season = (select season from s)) x
   group by team_id
 ), picked as (
   select tg.* from tg join defense d on d.team_id = tg.opp
@@ -88,7 +92,8 @@ with tg as (
   order by tg.game_date desc
   limit %(last_n)s
 )
-select count(*) as games,
+select (select season from s) as season,
+       count(*) as games,
        count(*) filter (where pf > pa) as wins,
        count(*) filter (where pf < pa) as losses,
        avg(pf)::float as pf, avg(pa)::float as pa,
@@ -97,13 +102,18 @@ from picked
 """
 
 
+@cache
+def all_teams():
+    """The 30 teams, read once per server start."""
+    return query("select team_id, name, abbreviation from teams")
+
+
 def find_team(name):
     key = name.strip().lower().removeprefix("the ")
     key = ALIASES.get(key, key)
-    teams = query("select team_id, name, abbreviation from teams")
     found = [
         t
-        for t in teams
+        for t in all_teams()
         if key in (t["abbreviation"].lower(), t["name"].lower())
         or t["name"].lower().endswith(" " + key)
         or t["name"].lower().startswith(key + " ")
@@ -116,7 +126,7 @@ def find_team(name):
 
 def season_label(season):
     if season is None:
-        return query("select max(season) as s from games")[0]["s"]
+        return None  # the stats query picks the newest season
     m = re.fullmatch(r"\s*(\d{4})\s*[-/]\s*(\d{2}|\d{4})\s*", str(season))
     if not m:
         raise ValueError(f"Season '{season}' should look like 2025-26.")
@@ -166,7 +176,7 @@ def get_team_stats(
         }.items()
         if v
     }
-    result = {"team": t["name"], "season": season, "filters": filters, "games": row["games"]}
+    result = {"team": t["name"], "season": row["season"], "filters": filters, "games": row["games"]}
     if not row["games"]:
         note = "No games match. The season may not have started or the filters are too narrow."
         return {**result, "note": note}
