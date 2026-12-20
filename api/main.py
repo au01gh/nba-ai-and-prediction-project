@@ -5,7 +5,6 @@ from typing import Annotated, Literal
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from openai import OpenAIError
 from pydantic import BaseModel, Field
 
 from agent import answer
@@ -40,7 +39,9 @@ def chat(body: ChatRequest):
     try:
         # Wait for the first chunk so a failed model call returns an error, not an empty 200.
         first = next(reply, "")
-    except OpenAIError:  # LiteLLM's errors all inherit from this
+    except (
+        Exception
+    ):  # LiteLLM does not raise one error type, so treat any failure here as the model's
         logging.exception("model call failed")
         raise HTTPException(502, "The model is unavailable. Try again in a minute.") from None
     return StreamingResponse(chain([first], reply), media_type="text/plain")

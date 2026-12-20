@@ -69,6 +69,11 @@ export default function Home() {
   const left = Math.max(0, DAILY_LIMIT - used);
   const locked = left === 0 && !busy;
 
+  // Wake the API while the visitor reads and types, so the first answer skips the start-up wait.
+  useEffect(() => {
+    fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/health`, { mode: "no-cors" }).catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (follow.current) log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [messages, busy]);

@@ -7,20 +7,21 @@ import litellm
 import psycopg
 from dotenv import load_dotenv
 
+from tools.stats import COMPARE_TOOL, compare_teams, get_team_stats
 from tools.stats import TOOL as STATS_TOOL
-from tools.stats import get_team_stats
 
 load_dotenv()
 
 MAX_TOOL_CALLS = 6
-TOOLS = {"get_team_stats": get_team_stats}
-SCHEMAS = [STATS_TOOL]
+TOOLS = {"get_team_stats": get_team_stats, "compare_teams": compare_teams}
+SCHEMAS = [STATS_TOOL, COMPARE_TOOL]
 
 PROMPT = """You are Courtside, an NBA assistant for team-level questions.
 Today is {today}. The database holds regular season games from 2010-11 to now. It has no playoffs.
-Use get_team_stats for records, win percentage, points scored and allowed, and splits.
-Every number you state must come from a tool result in this conversation.
-If no tool gives it, say you do not have it.
+Use get_team_stats for one team and compare_teams whenever two teams are compared.
+Every number you state must appear in a tool result in this conversation.
+Never work out a number yourself: no differences, gaps, sums or percentages.
+If a tool result does not have it, leave it out or say you do not have it.
 Say which season and filters each number covers,
 and the date of the last game counted for the current season.
 Write for a fan: do not name tools or their settings, and add no sources list or markers like 【1】.

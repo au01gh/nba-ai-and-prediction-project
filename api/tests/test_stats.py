@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from tools.stats import find_team, get_team_stats  # noqa: E402
+from tools.stats import compare_teams, find_team, get_team_stats  # noqa: E402
 
 
 def check(got, wins, losses, pf=None, pa=None, expected=None):
@@ -27,6 +27,16 @@ check(get_team_stats("Golden State", "2015-2016", venue="away"), 34, 7)
 # 3. Heat 2012-13: 66-16, 102.9 scored, 95.0 allowed, expected 62-20, 37-4 at home
 check(get_team_stats("Miami Heat", "2012-13"), 66, 16, 102.9, 95.0, 62)
 check(get_team_stats("heat", "2012-13", venue="home"), 37, 4)
+
+# Comparisons do the math in code: 2015-16 Warriors 73-9, Spurs 67-15.
+gap = compare_teams("Warriors", "Spurs", "2015-16")
+assert (gap["better_record"], gap["games_ahead"], gap["win_pct_gap"]) == (
+    "Golden State Warriors",
+    6.0,
+    0.073,
+), gap
+assert gap["teams"][0]["point_differential_per_game"] == 10.8, gap
+assert gap["points_allowed_gap"]["fewer"] == "San Antonio Spurs", gap
 
 # Names: nicknames and abbreviations resolve, an ambiguous city does not.
 for name, abbreviation in [

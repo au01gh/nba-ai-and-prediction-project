@@ -9,16 +9,19 @@ image = (
 )
 app = modal.App("nba-ai-and-prediction-project", image=image)
 
+# Imported here so the memory snapshot holds the loaded libraries and wake-ups skip importing them.
+with image.imports():
+    from main import app as web_app
+
 
 # One container at most, so traffic on the public URL cannot run up a bill.
 @app.function(
     secrets=[modal.Secret.from_name("nba-secrets")],
     max_containers=1,
+    enable_memory_snapshot=True,
     routing_region="us-west",
 )
 @modal.concurrent(max_inputs=20)
 @modal.asgi_app(label="api")
 def api():
-    from main import app
-
-    return app
+    return web_app
