@@ -42,5 +42,5 @@ def chat(body: ChatRequest):
         first = next(reply, "")
     except OpenAIError:  # LiteLLM's errors all inherit from this
         logging.exception("model call failed")
-        raise HTTPException(502, "The model is unavailable. Try again in a minute.")
+        raise HTTPException(502, "The model is unavailable. Try again in a minute.") from None
     return StreamingResponse(chain([first], reply), media_type="text/plain")

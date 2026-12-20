@@ -1,4 +1,5 @@
-"""Run with: python test_main.py (no network or API key needed)"""
+"""Checks the API routes with a fake model. Run from api/ with: python -m tests.test_main"""
+
 from fastapi.testclient import TestClient
 from openai import OpenAIError
 
