@@ -1,9 +1,11 @@
 """Download the Eoin Moore dataset and keep regular season games from 2010-11 on.
 
 Writes teams, games and team_box as Parquet to data/out, then uploads them to the
-private Hugging Face dataset nba-ai-and-prediction-project. Needs HF_TOKEN in .env or the environment.
+private Hugging Face dataset nba-ai-and-prediction-project.
+Needs HF_TOKEN in .env or the environment.
 Run with: python data/trim_raw.py
 """
+
 import os
 from pathlib import Path
 
@@ -122,7 +124,7 @@ if __name__ == "__main__":
     tables = trim(read("TeamHistories.csv"), read("Games.csv"), read("TeamStatistics.csv"))
     check(*tables)
     OUT.mkdir(exist_ok=True)
-    for name, table in zip(("teams", "games", "team_box"), tables):
+    for name, table in zip(("teams", "games", "team_box"), tables, strict=True):
         table.to_parquet(OUT / f"{name}.parquet", index=False)
         print(f"{name}: {len(table)} rows")
     games = tables[1]

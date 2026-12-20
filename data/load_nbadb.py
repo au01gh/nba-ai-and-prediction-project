@@ -4,6 +4,7 @@ Safe to rerun: existing rows are updated. Needs HF_TOKEN and DATABASE_URL, and t
 tables from infra/migrations/001_core.sql.
 Run with: python data/load_nbadb.py
 """
+
 import os
 
 import pandas as pd
@@ -24,9 +25,7 @@ def upsert(cur, table, keys, df):
         for c in df.columns
         if c not in keys
     )
-    cur.execute(
-        sql.SQL("create temp table {temp} (like {table}) on commit drop").format(**names)
-    )
+    cur.execute(sql.SQL("create temp table {temp} (like {table}) on commit drop").format(**names))
     with cur.copy(sql.SQL("copy {temp} ({cols}) from stdin").format(cols=cols, **names)) as copy:
         for row in df.itertuples(index=False):
             copy.write_row(row)

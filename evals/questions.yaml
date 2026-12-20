@@ -1,0 +1,55 @@
+# Format from Build guide Step 9b. truth_sql is written by hand, separately from the tool code.
+# Number questions use the finished 2025-26 season so the answers never change.
+
+- id: s01
+  category: stats
+  question: What was the Warriors' win percentage in 2025-26?
+  expected_tools: [get_team_stats]
+  truth_sql: |
+    select round(avg(case when (g.home_team_id = t.team_id) = (g.home_win = 1)
+                          then 1.0 else 0.0 end), 3)
+    from games g join teams t on t.abbreviation = 'GSW'
+    where g.season = '2025-26' and t.team_id in (g.home_team_id, g.away_team_id)
+  tolerance: 0.002
+  must_cite: false
+  must_refuse: false
+
+- id: f01
+  category: splits
+  question: How many games did the Warriors win in 2025-26 that were decided by 5 points or fewer?
+  expected_tools: [get_team_stats]
+  truth_sql: |
+    select count(*)
+    from games g join teams t on t.abbreviation = 'GSW'
+    where g.season = '2025-26' and t.team_id in (g.home_team_id, g.away_team_id)
+      and abs(g.home_pts - g.away_pts) <= 5
+      and (g.home_team_id = t.team_id) = (g.home_win = 1)
+  tolerance: 0
+  must_cite: false
+  must_refuse: false
+
+- id: f02
+  category: splits
+  question: How did the Warriors do against the top 10 defenses in 2025-26?
+  expected_tools: [get_team_stats]
+  # Win percentage against the 10 teams that allowed the fewest points per game, from the box scores.
+  truth_sql: |
+    with allowed as (
+      select b.team_id, avg(opp.pts) as pa
+      from team_box b
+      join team_box opp on opp.game_id = b.game_id and opp.team_id <> b.team_id
+      join games g on g.game_id = b.game_id
+      where g.season = '2025-26'
+      group by b.team_id
+    ), top10 as (
+      select team_id from allowed where pa <= (select pa from allowed order by pa limit 1 offset 9)
+    )
+    select round(avg(case when gsw.pts > opp.pts then 1.0 else 0.0 end), 3)
+    from team_box gsw
+    join teams t on t.team_id = gsw.team_id and t.abbreviation = 'GSW'
+    join team_box opp on opp.game_id = gsw.game_id and opp.team_id <> gsw.team_id
+    join games g on g.game_id = gsw.game_id
+    where g.season = '2025-26' and opp.team_id in (select team_id from top10)
+  tolerance: 0.002
+  must_cite: false
+  must_refuse: false

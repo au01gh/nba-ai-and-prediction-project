@@ -1,10 +1,11 @@
 """Deploy with: modal deploy api/modal_app.py"""
+
 import modal
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
     .pip_install_from_requirements("api/requirements.txt")
-    .add_local_python_source("main", "llm")
+    .add_local_python_source("main", "agent", "db", "tools")
 )
 app = modal.App("nba-ai-and-prediction-project", image=image)
 
