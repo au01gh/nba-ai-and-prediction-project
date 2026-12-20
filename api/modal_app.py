@@ -6,13 +6,17 @@ image = (
     .pip_install_from_requirements("api/requirements.txt")
     .add_local_python_source("main", "llm")
 )
-app = modal.App("nba-ai", image=image)
+app = modal.App("nba-ai-and-prediction-project", image=image)
 
 
 # One container at most, so traffic on the public URL cannot run up a bill.
-@app.function(secrets=[modal.Secret.from_name("nba-secrets")], max_containers=1)
+@app.function(
+    secrets=[modal.Secret.from_name("nba-secrets")],
+    max_containers=1,
+    routing_region="us-west",
+)
 @modal.concurrent(max_inputs=20)
-@modal.asgi_app()
+@modal.asgi_app(label="api")
 def api():
     from main import app
 
