@@ -67,6 +67,13 @@ TOOL = {
     },
 }
 
+# The model sends null to mean "not set", and Groq rejects null unless the type allows it.
+for name, setting in TOOL["function"]["parameters"]["properties"].items():
+    if name != "team":
+        setting["type"] = [setting["type"], "null"]
+        if "enum" in setting:
+            setting["enum"] = [*setting["enum"], None]
+
 SQL = """
 with s as (
   select coalesce(%(season)s::text, max(season)) as season from games
@@ -189,7 +196,59 @@ def get_team_stats(
         "win_pct": round(row["wins"] / games, 3),
         "points_scored_per_game": round(pf, 1),
         "points_allowed_per_game": round(pa, 1),
+        "point_differential_per_game": round(pf - pa, 1),
         "expected_wins": round(expected, 1),
         "first_game": row["first_game"].isoformat(),
         "last_game": row["last_game"].isoformat(),
+    }
+
+
+COMPARE_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "compare_teams",
+        "description": (
+            "Compare two NBA teams in one regular season: each team's stats from "
+            "get_team_stats plus the gaps between them already worked out "
+            "(games ahead, win percentage, points scored, points allowed). "
+            "Use it for every question that compares two teams."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "team_a": {"type": "string", "description": "First team"},
+                "team_b": {"type": "string", "description": "Second team"},
+                **{
+                    k: v
+                    for k, v in TOOL["function"]["parameters"]["properties"].items()
+                    if k != "team"
+                },
+            },
+            "required": ["team_a", "team_b"],
+        },
+    },
+}
+
+
+def compare_teams(team_a, team_b, season=None, **filters):
+    a = get_team_stats(team_a, season, **filters)
+    b = get_team_stats(team_b, season, **filters)
+    if not a["games"] or not b["games"]:
+        return {"teams": [a, b], "note": "One of the teams has no games that match."}
+    # Standings math: half a game for every win or loss the leader is ahead by.
+    ahead = ((a["wins"] - b["wins"]) + (b["losses"] - a["losses"])) / 2
+    leader, other = (a, b) if ahead >= 0 else (b, a)
+    return {
+        "teams": [a, b],
+        "better_record": leader["team"] if ahead else "tied",
+        "games_ahead": abs(ahead),
+        "win_pct_gap": round(abs(a["win_pct"] - b["win_pct"]), 3),
+        "points_scored_gap": {
+            "more": max(a, b, key=lambda t: t["points_scored_per_game"])["team"],
+            "by": round(abs(a["points_scored_per_game"] - b["points_scored_per_game"]), 1),
+        },
+        "points_allowed_gap": {
+            "fewer": min(a, b, key=lambda t: t["points_allowed_per_game"])["team"],
+            "by": round(abs(a["points_allowed_per_game"] - b["points_allowed_per_game"]), 1),
+        },
     }
