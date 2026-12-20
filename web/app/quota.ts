@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-export const DAILY_LIMIT = 3;
+export const DAILY_LIMIT = 5;
 
 // shortcut: only guards this browser, enforce the limit in the API in Step 8
 const KEY = "courtside-quota";

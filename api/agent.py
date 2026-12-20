@@ -23,6 +23,7 @@ Every number you state must come from a tool result in this conversation.
 If no tool gives it, say you do not have it.
 Say which season and filters each number covers,
 and the date of the last game counted for the current season.
+Write for a fan: do not name tools or their settings, and add no sources list or markers like 【1】.
 You do not cover players, injuries, news or predictions yet. Say so in one sentence if asked."""
 
 
@@ -48,38 +49,51 @@ def answer(messages):
     calls = 0
     # Each round makes at least one tool call, and once the limit is hit tools are switched off.
     for _ in range(MAX_TOOL_CALLS + 1):
-        response = litellm.completion(
+        stream = litellm.completion(
             model=os.environ["MODEL_NAME"],
             messages=messages,
             tools=SCHEMAS,
             tool_choice="auto" if calls < MAX_TOOL_CALLS else "none",
             timeout=60,
+            stream=True,
         )
-        reply = response.choices[0].message
-        if not reply.tool_calls:
-            # shortcut: the answer arrives in one piece, stream the last call if waiting feels slow
-            yield reply.content or ""
+        text, wanted = "", {}
+        for chunk in stream:
+            if not chunk.choices:
+                continue
+            delta = chunk.choices[0].delta
+            if delta.content:
+                text += delta.content
+                yield delta.content
+            for piece in delta.tool_calls or []:
+                call = wanted.setdefault(piece.index, {"id": "", "name": "", "arguments": ""})
+                call["id"] = piece.id or call["id"]
+                call["name"] += piece.function.name or ""
+                call["arguments"] += piece.function.arguments or ""
+        if not wanted:
             return
         messages.append(
             {
                 "role": "assistant",
-                "content": reply.content or "",
+                "content": text,
                 "tool_calls": [
                     {
-                        "id": c.id,
+                        "id": c["id"],
                         "type": "function",
-                        "function": {"name": c.function.name, "arguments": c.function.arguments},
+                        "function": {"name": c["name"], "arguments": c["arguments"]},
                     }
-                    for c in reply.tool_calls
+                    for c in wanted.values()
                 ],
             }
         )
-        for c in reply.tool_calls:
+        for c in wanted.values():
             calls += 1
             result = (
-                run_tool(c.function.name, c.function.arguments)
+                run_tool(c["name"], c["arguments"])
                 if calls <= MAX_TOOL_CALLS
                 else {"error": "Tool limit reached. Answer with what you have."}
             )
-            messages.append({"role": "tool", "tool_call_id": c.id, "content": json.dumps(result)})
+            messages.append(
+                {"role": "tool", "tool_call_id": c["id"], "content": json.dumps(result)}
+            )
     yield "Sorry, I could not finish that answer. Try asking a simpler question."
