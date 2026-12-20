@@ -15,7 +15,7 @@ def broken(messages):
 
 assert client.get("/api/health").json() == {"status": "ok"}
 
-site = "https://nba-ai-and-predicition-project.vercel.app"
+site = "https://nba-ai-and-prediction-project.vercel.app"
 for origin, allowed in ((site, site), ("https://evil.example", None)):
     got = client.get("/api/health", headers={"Origin": origin})
     assert got.headers.get("access-control-allow-origin") == allowed
