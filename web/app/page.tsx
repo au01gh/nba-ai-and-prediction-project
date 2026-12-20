@@ -15,7 +15,7 @@ type Message = {
 const MAX_CHARS = 20_000; // the API rejects longer messages
 
 const SUGGESTIONS = [
-  "Who has the edge tonight?",
+  "What is the Warriors' win percentage this season?",
   "What does net rating tell me?",
   "How does rest affect results?",
 ];

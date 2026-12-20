@@ -20,10 +20,10 @@ for origin, allowed in ((site, site), ("https://evil.example", None)):
     got = client.get("/api/health", headers={"Origin": origin})
     assert got.headers.get("access-control-allow-origin") == allowed
 
-main.ask = lambda messages: iter(["Hel", "lo"])
+main.answer = lambda messages: iter(["Hel", "lo"])
 assert client.post("/chat", json=question).text == "Hello"
 
-main.ask = broken
+main.answer = broken
 failed = client.post("/chat", json=question)
 assert failed.status_code == 502 and "secret" not in failed.text
 

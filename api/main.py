@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from openai import OpenAIError
 from pydantic import BaseModel, Field
 
-from llm import ask
+from agent import answer
 
 app = FastAPI()
 app.add_middleware(
@@ -36,7 +36,7 @@ def health():
 # shortcut: no login or daily limit, add both (Step 8) before sharing the public URL
 @app.post("/chat")
 def chat(body: ChatRequest):
-    reply = ask([m.model_dump() for m in body.messages])
+    reply = answer([m.model_dump() for m in body.messages])
     try:
         # Wait for the first chunk so a failed model call returns an error, not an empty 200.
         first = next(reply, "")
