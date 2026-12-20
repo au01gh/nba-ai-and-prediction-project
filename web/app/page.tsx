@@ -321,7 +321,9 @@ export default function Home() {
         <div className="cb-hint">
           {locked
             ? "Daily limit reached. Resets at midnight."
-            : "Enter to send / Shift + Enter for a new line"}
+            : left === 1
+              ? "Last question for today"
+              : "Enter to send / Shift + Enter for a new line"}
         </div>
       </div>
     </main>
