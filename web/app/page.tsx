@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import "./chat.css";
 import { DAILY_LIMIT, readUsed, useUsed, writeUsed } from "./quota";
 
@@ -234,7 +235,9 @@ export default function Home() {
                   {m.content ? (
                     <div className="cb-prose">
                       {/* No images: a reply could use one to send data to another site. */}
-                      <Markdown disallowedElements={["img"]}>{m.content}</Markdown>
+                      <Markdown remarkPlugins={[remarkGfm]} disallowedElements={["img"]}>
+                        {m.content}
+                      </Markdown>
                     </div>
                   ) : streaming ? (
                     <div className="cb-typing" role="img" aria-label="Thinking">

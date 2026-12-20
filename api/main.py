@@ -13,7 +13,7 @@ from llm import ask
 app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "https://nba-ai-and-predicition-project.vercel.app"],
+    allow_origins=["http://localhost:3000", "https://nba-ai-and-prediction-project.vercel.app"],
     allow_methods=["POST"],
     allow_headers=["Content-Type"],
 )
