@@ -53,19 +53,35 @@ You do not cover player stats or predictions yet. Say so in one sentence if aske
 CITATION = re.compile(r" *\[(\d+(?:\s*,\s*\d+)*)(?:†[^\]]*)?\]")
 
 
-def add_links(text, articles):
-    """Turn [2] into a link to article 2. Done in code because the model drops or breaks urls."""
+def number_sources(text, articles, cited):
+    """Renumber citations 1, 2, 3 in the order they appear, and add their urls to cited."""
 
-    def links(match):
-        found = [articles.get(int(i)) for i in match[1].split(",")]
-        return "".join(
-            f" [{urlsplit(a['url']).netloc.removeprefix('www.')}, {a['date']}]"
-            f"({a['url'].replace('(', '%28').replace(')', '%29')})"
-            for a in found
-            if a
-        )
+    def numbers(match):
+        out = ""
+        for i in match[1].split(","):
+            if article := articles.get(int(i)):
+                if article["url"] not in cited:
+                    cited.append(article["url"])
+                out += f"[{cited.index(article['url']) + 1}]"
+        return out and " " + out
 
-    return CITATION.sub(links, text)
+    return CITATION.sub(numbers, text)
+
+
+def source_list(articles, cited):
+    """The articles under an answer. Built in code because the model drops or breaks urls."""
+    by_url = {a["url"]: a for a in articles.values()}
+    lines = []
+    # The model sometimes forgets to cite, and news must always show where it came from.
+    for n, url in enumerate(cited or by_url, 1):
+        a = by_url[url]
+        site = urlsplit(url).netloc.removeprefix("www.")
+        # Titles come from other sites, so escape anything that would act as markdown.
+        title = re.sub(r"([\\`*_\[\]<>~&])", r"\\\1", " ".join(a["title"].split())) or site
+        link = url.replace("(", "%28").replace(")", "%29")
+        lines.append(f"{n}. [{title}]({link})  \n   {site}, {a['date']}")
+    # The page styles a list after a line and a heading as source cards (chat.css).
+    return "\n\n---\n\n**Sources**\n\n" + "\n".join(lines)
 
 
 def run_tool(name, arguments):
@@ -88,7 +104,7 @@ def answer(messages):
         *messages,
     ]
     calls = searches = 0
-    articles = {}
+    articles, cited = {}, []
     # Each round makes at least one tool call, and once the limit is hit tools are switched off.
     for _ in range(MAX_TOOL_CALLS + 1):
         stream = litellm.completion(
@@ -113,9 +129,11 @@ def answer(messages):
                 start = held.rfind("[")
                 if start == -1 or "]" in held[start:] or len(held) - start > 30:
                     start = len(held)
+                # Spaces wait too, or removing an unknown citation would leave "out ."
+                start = len(held[:start].rstrip(" "))
                 ready, held = held[:start], held[start:]
                 if ready:
-                    yield add_links(ready, articles)
+                    yield number_sources(ready, articles, cited)
             for piece in delta.tool_calls or []:
                 call = wanted.setdefault(piece.index, {"id": "", "name": "", "arguments": ""})
                 call["id"] = piece.id or call["id"]
@@ -124,9 +142,8 @@ def answer(messages):
         if held:
             yield held
         if not wanted:
-            # The model sometimes forgets to cite, and news must always show where it came from.
-            if articles and not CITATION.search(text):
-                yield "\n\nSources:" + add_links(str([*articles]), articles)
+            if articles:
+                yield source_list(articles, cited)
             return
         messages.append(
             {
