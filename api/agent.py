@@ -64,6 +64,8 @@ Write for a fan: do not mention tools, their settings or filters.
 Add no separate sources list.
 You do not cover player stats or predictions yet. Say so in one sentence if asked."""
 
+# The page styles a list after a line and a heading as source cards (chat.css).
+SOURCES = "\n\n---\n\n**Sources**\n\n"
 CITATION = re.compile(r" *\[(\d+(?:\s*,\s*\d+)*)(?:†[^\]]*)?\]")
 
 
@@ -94,8 +96,14 @@ def source_list(articles, cited):
         title = re.sub(r"([\\`*_\[\]<>~&])", r"\\\1", " ".join(a["title"].split())) or site
         link = url.replace("(", "%28").replace(")", "%29")
         lines.append(f"{n}. [{title}]({link})  \n   {site}, {a['date']}")
-    # The page styles a list after a line and a heading as source cards (chat.css).
-    return "\n\n---\n\n**Sources**\n\n" + "\n".join(lines)
+    return SOURCES + "\n".join(lines)
+
+
+def without_sources(message):
+    """Article ids restart at 1 every question, so an old [1] would point at a new article."""
+    if message["role"] != "assistant":
+        return message
+    return {**message, "content": CITATION.sub("", message["content"].split(SOURCES)[0])}
 
 
 def run_tool(name, arguments):
@@ -117,7 +125,7 @@ def answer(messages):
     today = datetime.now(ZoneInfo("America/New_York"))
     messages = [
         {"role": "system", "content": PROMPT.format(today=today.strftime("%A %Y-%m-%d"))},
-        *messages,
+        *map(without_sources, messages),
     ]
     calls = searches = 0
     articles, cited = {}, []
@@ -161,6 +169,8 @@ def answer(messages):
             if articles:
                 yield source_list(articles, cited)
             return
+        if text.strip():
+            yield "\n\n"  # the next round starts a new paragraph
         messages.append(
             {
                 "role": "assistant",

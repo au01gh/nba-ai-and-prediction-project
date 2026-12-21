@@ -234,7 +234,7 @@
 .cb-low .cb-box:focus-within { border-color: rgba(255, 154, 77, 0.75); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45), 0 0 0 4px rgba(255, 154, 77, 0.12); }
 .cb-low .cb-send:not(:disabled):not(.stop) { background: linear-gradient(135deg, #ffb27a, #ff9a4d); }
 .cb-low .cb-hint { color: #ffb27a; }
-.cb-locked .cb-head .dot { background: #6b7280; box-shadow: none; }
+.cb-locked .cb-head .dot, .cb-down .cb-head .dot { background: #6b7280; box-shadow: none; }
 .cb-locked .cb-box { opacity: 0.55; box-shadow: none; }
 .cb-locked .cb-input { cursor: not-allowed; }
 .cb-locked .cb-act.retry { display: none; }

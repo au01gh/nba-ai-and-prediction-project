@@ -48,7 +48,7 @@ for name, abbreviation in [
     ("Trail Blazers", "POR"),
 ]:
     assert find_team(name)["abbreviation"] == abbreviation, name
-for bad in ("Los Angeles", "Seattle"):
+for bad in ("Los Angeles", "Seattle", 5):
     try:
         find_team(bad)
         raise AssertionError(bad)

@@ -116,7 +116,7 @@ def all_teams():
 
 
 def find_team(name):
-    key = name.strip().lower().removeprefix("the ")
+    key = str(name).strip().lower().removeprefix("the ")
     key = ALIASES.get(key, key)
     found = [
         t

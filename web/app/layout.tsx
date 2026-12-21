@@ -9,7 +9,7 @@ const geistSans = Geist({
 
 export const metadata: Metadata = {
   title: "Courtside",
-  description: "NBA team stats, news and predictions",
+  description: "NBA team stats and news",
 };
 
 export const viewport: Viewport = {

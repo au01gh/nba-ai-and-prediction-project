@@ -2,6 +2,7 @@ import logging
 from itertools import chain
 from typing import Annotated, Literal
 
+import litellm
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -39,6 +40,14 @@ def chat(body: ChatRequest):
     try:
         # Wait for the first chunk so a failed model call returns an error, not an empty 200.
         first = next(reply, "")
+    except litellm.RateLimitError as e:
+        logging.exception("model limit reached")
+        # Groq says which limit it was: "requests per day (RPD)" or "tokens per minute (TPM)".
+        if "per day" in str(e):
+            text = "Courtside is out of questions for today. Come back tomorrow!"
+        else:
+            text = "Courtside is busy right now. Try again in a minute!"
+        raise HTTPException(429, text) from None
     except (
         Exception
     ):  # LiteLLM does not raise one error type, so treat any failure here as the model's

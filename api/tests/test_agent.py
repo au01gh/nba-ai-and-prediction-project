@@ -110,6 +110,25 @@ agent.litellm.completion = lambda **kwargs: (
 reply = "".join(agent.answer([{"role": "user", "content": "hi"}]))
 assert reply == f"Curry is out.{head}1. {a}\n2. {b}", reply
 
+# Old sources and markers are not sent back, or an old [1] would link to a new article.
+sent = []
+agent.litellm.completion = lambda **kwargs: sent.append(kwargs["messages"]) or iter([chunk("ok")])
+past = {"role": "assistant", "content": f"Curry is out [1].{head}1. {a}"}
+"".join(agent.answer([{"role": "user", "content": "why [1]?"}, past]))
+assert [m["content"] for m in sent[0][1:]] == ["why [1]?", "Curry is out."], sent
+
+
+def talks_first(**kwargs):
+    if kwargs["messages"][-1]["role"] == "tool":
+        return iter([chunk("They won.")])
+    return iter([chunk("Let me check."), chunk(tool_calls=[tool_call(1)])])
+
+
+# Text before a tool call does not run into the answer.
+agent.litellm.completion = talks_first
+reply = "".join(agent.answer([{"role": "user", "content": "hi"}]))
+assert reply == "Let me check.\n\nThey won.", reply
+
 # Every tool the model can call is described to it, and its name starts with get_.
 names = [tool["function"]["name"] for tool in agent.SCHEMAS]
 assert sorted(names) == sorted(agent.TOOLS) and all(n.startswith("get_") for n in names), names
