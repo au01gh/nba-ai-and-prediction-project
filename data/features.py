@@ -77,7 +77,7 @@ if __name__ == "__main__":
     folder.mkdir(parents=True, exist_ok=True)
     for name, rows in (
         ("train", df[df.season < VALID]),
-        ("valid", df[df.season == VALID]),
+        ("validation", df[df.season == VALID]),
         ("test", df[df.season == TEST]),
     ):
         rows.to_parquet(folder / f"{name}.parquet", index=False)
