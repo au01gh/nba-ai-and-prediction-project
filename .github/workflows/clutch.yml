@@ -1,7 +1,7 @@
 name: weekly clutch refresh
 on:
   schedule:
-    - cron: "30 11 * * 1" # Mondays, after the daily refresh has added the newest games.
+    - cron: "47 11 * * 1" # Mondays, after the daily refresh has added the newest games.
   workflow_dispatch:
 permissions:
   contents: read
