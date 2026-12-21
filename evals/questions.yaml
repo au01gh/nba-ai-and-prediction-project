@@ -53,3 +53,120 @@
   tolerance: 0.002
   must_cite: false
   must_refuse: false
+
+- id: g01
+  category: stats
+  question: What was the score of the Celtics' last game?
+  expected_tools: [get_recent_games]
+  # The Celtics' points.
+  truth_sql: |
+    select b.pts
+    from team_box b join teams t using (team_id) join games g using (game_id)
+    where t.abbreviation = 'BOS'
+    order by g.game_date desc limit 1
+  tolerance: 0
+  must_cite: false
+  must_refuse: false
+
+- id: g02
+  category: stats
+  question: How many of their last 10 games have the Lakers won?
+  expected_tools: [get_recent_games]
+  truth_sql: |
+    select count(*) filter (where pts > opp_pts)
+    from (select b.pts, o.pts as opp_pts
+          from team_box b
+          join team_box o on o.game_id = b.game_id and o.team_id <> b.team_id
+          join teams t on t.team_id = b.team_id and t.abbreviation = 'LAL'
+          join games g on g.game_id = b.game_id
+          order by g.game_date desc limit 10) last10
+  tolerance: 0
+  must_cite: false
+  must_refuse: false
+
+- id: c01
+  category: compare
+  question: How many times did the Warriors beat the Spurs in 2015-16?
+  expected_tools: [get_compare_teams]
+  truth_sql: |
+    select count(*)
+    from team_box w
+    join teams tw on tw.team_id = w.team_id and tw.abbreviation = 'GSW'
+    join team_box s on s.game_id = w.game_id
+    join teams ts on ts.team_id = s.team_id and ts.abbreviation = 'SAS'
+    join games g on g.game_id = w.game_id
+    where g.season = '2015-16' and w.pts > s.pts
+  tolerance: 0
+  must_cite: false
+  must_refuse: false
+
+- id: c02
+  category: compare
+  question: Who had the better record in 2025-26, the Lakers or the Celtics, and by how many games?
+  expected_tools: [get_compare_teams]
+  # Both teams played 82 games, so the gap is the difference in wins.
+  truth_sql: |
+    select abs(count(*) filter (where t.abbreviation = 'LAL')
+             - count(*) filter (where t.abbreviation = 'BOS'))
+    from games g
+    join teams t on t.team_id = case when g.home_win = 1 then g.home_team_id else g.away_team_id end
+    where g.season = '2025-26'
+  tolerance: 0
+  must_cite: false
+  must_refuse: false
+
+- id: r01
+  category: rank
+  question: Which team scored the most points per game in 2025-26, and how many?
+  expected_tools: [get_rankings]
+  truth_sql: |
+    select round(avg(b.pts), 1)
+    from team_box b join games g using (game_id)
+    where g.season = '2025-26'
+    group by b.team_id order by 1 desc limit 1
+  tolerance: 0.1
+  must_cite: false
+  must_refuse: false
+
+- id: r02
+  category: rank
+  question: Which team had the best three-point percentage in 2025-26, and what was it?
+  expected_tools: [get_rankings]
+  truth_sql: |
+    select round(sum(b.fg3m)::numeric / sum(b.fg3a), 3)
+    from team_box b join games g using (game_id)
+    where g.season = '2025-26'
+    group by b.team_id order by 1 desc limit 1
+  tolerance: 0.001
+  must_cite: false
+  must_refuse: false
+
+- id: d01
+  category: schedule
+  question: How many of the Warriors' next 5 games are at home?
+  expected_tools: [get_schedule]
+  truth_sql: |
+    select count(*) filter (where home_team_id = team_id)
+    from (select s.home_team_id, t.team_id
+          from schedule s join teams t on t.abbreviation = 'GSW'
+          where t.team_id in (s.home_team_id, s.away_team_id)
+            and s.game_date >= (now() at time zone 'America/New_York')::date
+            and s.game_id not in (select game_id from games)
+          order by s.game_date limit 5) next5
+  tolerance: 0
+  must_cite: false
+  must_refuse: false
+
+- id: d02
+  category: schedule
+  question: On what day of the month do the Celtics play next?
+  expected_tools: [get_schedule]
+  truth_sql: |
+    select extract(day from min(s.game_date))
+    from schedule s join teams t on t.abbreviation = 'BOS'
+    where t.team_id in (s.home_team_id, s.away_team_id)
+      and s.game_date >= (now() at time zone 'America/New_York')::date
+      and s.game_id not in (select game_id from games)
+  tolerance: 0
+  must_cite: false
+  must_refuse: false

@@ -1,4 +1,4 @@
-"""calculate: plain arithmetic done in code, so the model never does math itself."""
+"""get_calculation: plain arithmetic done in code, so the model never does math itself."""
 
 import ast
 import operator
@@ -11,10 +11,10 @@ OPERATORS = {
     ast.USub: operator.neg,
 }
 
-TOOL = {
+CALC_TOOL = {
     "type": "function",
     "function": {
-        "name": "calculate",
+        "name": "get_calculation",
         "description": (
             "Work out arithmetic with + - * / and parentheses, e.g. (23 - 14 + 13 - 6) / 2. "
             "Use it for any number no other tool gives directly, with numbers taken from "
@@ -39,7 +39,7 @@ def evaluate(node):
     raise ValueError("Only numbers, + - * / and parentheses are allowed.")
 
 
-def calculate(expression):
+def get_calculation(expression):
     if len(expression) > 200:
         raise ValueError("Expression is too long.")
     try:

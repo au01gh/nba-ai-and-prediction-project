@@ -21,7 +21,7 @@ ALIASES = {
     "la lakers": "lal",
 }
 
-TOOL = {
+STATS_TOOL = {
     "type": "function",
     "function": {
         "name": "get_team_stats",
@@ -68,7 +68,7 @@ TOOL = {
 }
 
 # The model sends null to mean "not set", and Groq rejects null unless the type allows it.
-for name, setting in TOOL["function"]["parameters"]["properties"].items():
+for name, setting in STATS_TOOL["function"]["parameters"]["properties"].items():
     if name != "team":
         setting["type"] = [setting["type"], "null"]
         if "enum" in setting:
@@ -206,11 +206,12 @@ def get_team_stats(
 COMPARE_TOOL = {
     "type": "function",
     "function": {
-        "name": "compare_teams",
+        "name": "get_compare_teams",
         "description": (
             "Compare two NBA teams in one regular season: each team's stats from "
             "get_team_stats plus the gaps between them already worked out "
-            "(games ahead, win percentage, points scored, points allowed). "
+            "(games ahead, win percentage, points scored, points allowed) "
+            "and every game they played each other that season. "
             "Use it for every question that compares two teams."
         ),
         "parameters": {
@@ -220,7 +221,7 @@ COMPARE_TOOL = {
                 "team_b": {"type": "string", "description": "Second team"},
                 **{
                     k: v
-                    for k, v in TOOL["function"]["parameters"]["properties"].items()
+                    for k, v in STATS_TOOL["function"]["parameters"]["properties"].items()
                     if k != "team"
                 },
             },
@@ -230,7 +231,35 @@ COMPARE_TOOL = {
 }
 
 
-def compare_teams(team_a, team_b, season=None, **filters):
+def head_to_head(team_a, team_b, season):
+    """The games two teams played against each other, newest first."""
+    a, b = find_team(team_a), find_team(team_b)
+    names = {t["team_id"]: t["name"] for t in (a, b)}
+    games = query(
+        """
+        select game_date, home_team_id, away_team_id, home_pts, away_pts, home_win from games
+        where season = %(season)s
+          and home_team_id in (%(a)s, %(b)s) and away_team_id in (%(a)s, %(b)s)
+        order by game_date desc
+        """,
+        {"season": season, "a": a["team_id"], "b": b["team_id"]},
+    )
+    winners = [names[g["home_team_id"] if g["home_win"] else g["away_team_id"]] for g in games]
+    return {
+        "wins": {name: winners.count(name) for name in names.values()},
+        "games": [
+            {
+                "date": g["game_date"].isoformat(),
+                "home": names[g["home_team_id"]],
+                "winner": winner,
+                "score": f"{max(g['home_pts'], g['away_pts'])}-{min(g['home_pts'], g['away_pts'])}",
+            }
+            for g, winner in zip(games, winners, strict=True)
+        ],
+    }
+
+
+def get_compare_teams(team_a, team_b, season=None, **filters):
     a = get_team_stats(team_a, season, **filters)
     b = get_team_stats(team_b, season, **filters)
     if not a["games"] or not b["games"]:
@@ -251,4 +280,5 @@ def compare_teams(team_a, team_b, season=None, **filters):
             "fewer": min(a, b, key=lambda t: t["points_allowed_per_game"])["team"],
             "by": round(abs(a["points_allowed_per_game"] - b["points_allowed_per_game"]), 1),
         },
+        "head_to_head": head_to_head(team_a, team_b, a["season"]),
     }

@@ -2,19 +2,19 @@ import json
 import logging
 import os
 import re
-from datetime import date
+from datetime import datetime
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 import litellm
 import psycopg
 from dotenv import load_dotenv
 
-from tools.calc import TOOL as CALC_TOOL
-from tools.calc import calculate
-from tools.news import TOOL as NEWS_TOOL
-from tools.news import search_nba_news
-from tools.stats import COMPARE_TOOL, compare_teams, get_team_stats
-from tools.stats import TOOL as STATS_TOOL
+from tools.calc import CALC_TOOL, get_calculation
+from tools.games import RECENT_TOOL, SCHEDULE_TOOL, get_recent_games, get_schedule
+from tools.news import NEWS_TOOL, get_nba_news
+from tools.rankings import CLUTCH_TOOL, RANKINGS_TOOL, get_clutch_stats, get_rankings
+from tools.stats import COMPARE_TOOL, STATS_TOOL, get_compare_teams, get_team_stats
 
 load_dotenv()
 
@@ -22,22 +22,36 @@ MAX_TOOL_CALLS = 6
 MAX_NEWS_SEARCHES = 3
 TOOLS = {
     "get_team_stats": get_team_stats,
-    "compare_teams": compare_teams,
-    "calculate": calculate,
-    "search_nba_news": search_nba_news,
+    "get_compare_teams": get_compare_teams,
+    "get_recent_games": get_recent_games,
+    "get_rankings": get_rankings,
+    "get_schedule": get_schedule,
+    "get_clutch_stats": get_clutch_stats,
+    "get_calculation": get_calculation,
+    "get_nba_news": get_nba_news,
 }
-SCHEMAS = [STATS_TOOL, COMPARE_TOOL, CALC_TOOL, NEWS_TOOL]
+SCHEMAS = [
+    STATS_TOOL,
+    COMPARE_TOOL,
+    RECENT_TOOL,
+    RANKINGS_TOOL,
+    SCHEDULE_TOOL,
+    CLUTCH_TOOL,
+    CALC_TOOL,
+    NEWS_TOOL,
+]
 
 PROMPT = """You are Courtside, an NBA assistant for team-level questions.
 Today is {today}. The database holds regular season games from 2010-11 to now. It has no playoffs.
-Use get_team_stats for one team and compare_teams whenever two teams are compared.
+Use get_team_stats for one team and get_compare_teams whenever two teams are compared.
+For best, worst or where a team ranks, use get_rankings.
 Every number you state must appear in a tool result in this conversation.
 Never do arithmetic yourself.
-For a number no tool gives, use calculate on numbers from tool results.
+For a number no tool gives, use get_calculation on numbers from tool results.
 If a tool result does not have it, leave it out or say you do not have it.
 Say which season and filters each number covers,
 and the date of the last game counted for the current season.
-Use search_nba_news only for news, injuries, trades and lineups.
+Use get_nba_news only for news, injuries, trades and lineups.
 Records and team stats always come from the stats tools, never from an article.
 Every sentence of news must end with the id of its article in square brackets, like [2].
 Never write a url. Numbers from the stats tools get no id.
@@ -99,8 +113,10 @@ def run_tool(name, arguments):
 
 def answer(messages):
     """Yield the reply. Runs the tools the model asks for, at most MAX_TOOL_CALLS per question."""
+    # The NBA day is Eastern time. The server runs on UTC, where evening games are already tomorrow.
+    today = datetime.now(ZoneInfo("America/New_York"))
     messages = [
-        {"role": "system", "content": PROMPT.format(today=date.today().isoformat())},
+        {"role": "system", "content": PROMPT.format(today=today.strftime("%A %Y-%m-%d"))},
         *messages,
     ]
     calls = searches = 0
@@ -161,10 +177,10 @@ def answer(messages):
         )
         for c in wanted.values():
             calls += 1
-            searches += c["name"] == "search_nba_news"
+            searches += c["name"] == "get_nba_news"
             if calls > MAX_TOOL_CALLS:
                 result = {"error": "Tool limit reached. Answer with what you have."}
-            elif c["name"] == "search_nba_news" and searches > MAX_NEWS_SEARCHES:
+            elif c["name"] == "get_nba_news" and searches > MAX_NEWS_SEARCHES:
                 result = {"error": "News search limit reached. Answer with what you have."}
             else:
                 result = run_tool(c["name"], c["arguments"])
