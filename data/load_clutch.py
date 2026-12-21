@@ -1,8 +1,9 @@
 """Boil play-by-play down to one row per team and season in team_clutch.
 
 Clutch means the last 5 minutes of the 4th quarter or overtime with the score within 5.
-Downloads the 944 MB play-by-play file to data/raw when it is not there, so delete that
-file first to get newer games. Needs DATABASE_URL and infra/migrations/004_clutch.sql.
+Runs weekly on GitHub (.github/workflows/clutch.yml). Downloads the 944 MB play-by-play file
+to data/raw when it is not there, so delete that file first to get newer games.
+Needs DATABASE_URL and infra/migrations/004_clutch.sql.
 Run with: python data/load_clutch.py
 """
 
