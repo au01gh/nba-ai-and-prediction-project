@@ -243,7 +243,18 @@ export default function Home() {
                   {m.content ? (
                     <div className="cb-prose">
                       {/* No images: a reply could use one to send data to another site. */}
-                      <Markdown remarkPlugins={[remarkGfm]} disallowedElements={["img"]}>
+                      <Markdown
+                        remarkPlugins={[remarkGfm]}
+                        disallowedElements={["img"]}
+                        components={{
+                          // A new tab, because leaving the page clears the chat.
+                          a: ({ href, children }) => (
+                            <a href={href} target="_blank" rel="noopener noreferrer">
+                              {children}
+                            </a>
+                          ),
+                        }}
+                      >
                         {m.content}
                       </Markdown>
                     </div>
