@@ -60,6 +60,7 @@ export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [awake, setAwake] = useState(false);
   const used = useUsed();
   const request = useRef<AbortController | null>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -71,7 +72,9 @@ export default function Home() {
 
   // Wake the API while the visitor reads and types, so the first answer skips the start-up wait.
   useEffect(() => {
-    fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/health`, { mode: "no-cors" }).catch(() => {});
+    fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/health`, { mode: "no-cors" })
+      .catch(() => {})
+      .finally(() => setAwake(true));
   }, []);
 
   useEffect(() => {
@@ -160,7 +163,7 @@ export default function Home() {
         </div>
         <div className="cb-title">
           <h1>Courtside</h1>
-          <span>{locked ? "Offline" : "Online"}</span>
+          <span>{locked ? "Offline" : awake ? "Online" : "Waking up the server…"}</span>
         </div>
         <div
           className={`cb-quota ${left === 1 ? "low" : ""} ${left === 0 ? "out" : ""}`}
@@ -245,10 +248,15 @@ export default function Home() {
                       </Markdown>
                     </div>
                   ) : streaming ? (
-                    <div className="cb-typing" role="img" aria-label="Thinking">
+                    <div
+                      className="cb-typing"
+                      role="img"
+                      aria-label={awake ? "Thinking" : "Waking up the server"}
+                    >
                       <i />
                       <i />
                       <i />
+                      {!awake && <span>Waking up the server, about 15 seconds</span>}
                     </div>
                   ) : (
                     <p>{m.status === "error" ? "Something went wrong. Try again." : "Stopped."}</p>
