@@ -53,7 +53,7 @@ Left as is:
 
 ## Daily refresh
 
-`.github/workflows/daily.yml` runs every day at 10:30 UTC and needs the `DATABASE_URL` GitHub secret.
+`.github/workflows/daily.yml` runs every day at 10:17 and 21:17 UTC (GitHub can skip a timed run) and needs the `DATABASE_URL` GitHub secret.
 
 - `refresh_nbadb.py` updates the current season in `games` and `team_box`.
 - `schedule_update.py` replaces the `schedule` table with `LeagueSchedule26_27.csv` from the same dataset. The guides use cdn.nba.com, but it refuses scripts (403, checked 2026-12-20). On that date all 414 played games matched the schedule on date and teams.
@@ -61,7 +61,7 @@ Left as is:
 
 ## Clutch
 
-`load_clutch.py` turns the play-by-play into `team_clutch`. `.github/workflows/clutch.yml` runs it every Monday at 11:30 UTC, not daily, because the file is 944 MB. To run it by hand, delete `data/raw/PlayByPlay.parquet` first to get newer games.
+`load_clutch.py` turns the play-by-play into `team_clutch`. `.github/workflows/clutch.yml` runs it every Monday at 11:47 UTC, not daily, because the file is 944 MB. To run it by hand, delete `data/raw/PlayByPlay.parquet` first to get newer games.
 
 - Clutch is the last 5 minutes of the 4th quarter or overtime with the score within 5.
 - Ten published NBA.com 2025-26 clutch records all match. Shooting and turnovers follow the same rule but were not checked against a published number.
