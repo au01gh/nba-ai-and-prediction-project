@@ -46,7 +46,7 @@ assert seen[0] == {"team": "Warriors"}, seen  # tool call pieces were joined
 # A normal question: one tool call, then the answer streams in pieces.
 calls.clear()
 agent.litellm.completion = answers_after_one_tool
-assert list(agent.answer([{"role": "user", "content": "hi"}])) == ["Warriors are ", "14-13."]
+assert list(agent.answer([{"role": "user", "content": "hi"}])) == ["Warriors are", " 14-13."]
 assert calls[-1]["role"] == "tool" and calls[-1]["content"] == '{"wins": 1}', calls
 
 
@@ -75,25 +75,32 @@ def cites_news(**kwargs):
         [
             chunk("Curry is out 【"),
             chunk("2†L1"),
-            chunk("】. Moody too [1, 2]. No [9]"),
+            chunk("】. Moody too [1, 2]. No [9]."),
             chunk(" [x"),
         ]
     )
 
 
-# Citations become links, even in odd brackets or split over pieces. Unknown ids disappear.
+# Citations are numbered in order, even in odd brackets or split over pieces, with one list below.
 calls.clear()
 agent.TOOLS["search_nba_news"] = lambda **kwargs: {
     "articles": [
-        {"title": "a", "url": "https://a.com/1", "date": "2026-12-18", "snippet": ""},
-        {"title": "b", "url": "https://www.b.com/(2)", "date": "2026-12-19", "snippet": ""},
+        {
+            "title": "Out [x](http://evil.com) *",
+            "url": "https://a.com/1",
+            "date": "2026-12-18",
+            "snippet": "",
+        },
+        {"title": "Moody", "url": "https://www.b.com/(2)", "date": "2026-12-19", "snippet": ""},
     ]
 }
 agent.litellm.completion = cites_news
 reply = "".join(agent.answer([{"role": "user", "content": "hi"}]))
-a, b = "[a.com, 2026-12-18](https://a.com/1)", "[b.com, 2026-12-19](https://www.b.com/%282%29)"
-assert reply == f"Curry is out  {b}. Moody too {a} {b}. No [x", reply
-assert "http" not in calls[1]["content"] and '"id": 2' in calls[1]["content"], calls[1]
+a = r"[Out \[x\](http://evil.com) \*](https://a.com/1)" + "  \n   a.com, 2026-12-18"
+b = "[Moody](https://www.b.com/%282%29)  \n   b.com, 2026-12-19"
+head = "\n\n---\n\n**Sources**\n\n"
+assert reply == f"Curry is out [1]. Moody too [2][1]. No. [x{head}1. {b}\n2. {a}", reply
+assert "a.com/1" not in calls[1]["content"] and '"id": 2' in calls[1]["content"], calls[1]
 
 # If the model forgets to cite, the sources are added at the end.
 calls.clear()
@@ -101,7 +108,7 @@ agent.litellm.completion = lambda **kwargs: (
     iter([chunk("Curry is out.")]) if calls else cites_news(**kwargs)
 )
 reply = "".join(agent.answer([{"role": "user", "content": "hi"}]))
-assert reply == f"Curry is out.\n\nSources: {a} {b}", reply
+assert reply == f"Curry is out.{head}1. {a}\n2. {b}", reply
 
 assert agent.run_tool("nope", "{}") == {"error": "Unknown tool nope."}
 assert "error" in agent.run_tool("get_team_stats", "not json")
