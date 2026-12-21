@@ -1,10 +1,7 @@
 name: daily data refresh
 on:
   schedule:
-    # GitHub can skip a timed run, so there are two a day. A second run changes nothing.
-    # Odd minutes are less busy. The dataset is updated between 05:00 and 08:00 UTC.
-    - cron: "17 10 * * *"
-    - cron: "17 21 * * *"
+    - cron: "50 8 * * *" # 12:50 am PST (08:50 UTC). The dataset is updated by 08:00 UTC.
   workflow_dispatch:
 permissions:
   contents: read
