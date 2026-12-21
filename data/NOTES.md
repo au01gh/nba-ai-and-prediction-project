@@ -50,3 +50,21 @@ Handled in `trim_raw.py`:
 Left as is:
 
 - In 0021700732 (Suns) and 0021100676 (Pacers) the points are 1 or 2 off what the shooting line adds up to. The final scores are used.
+
+## Daily refresh
+
+`.github/workflows/daily.yml` runs every day at 10:30 UTC and needs the `DATABASE_URL` GitHub secret.
+
+- `refresh_nbadb.py` updates the current season in `games` and `team_box`.
+- `schedule_update.py` replaces the `schedule` table with `LeagueSchedule26_27.csv` from the same dataset. The guides use cdn.nba.com, but it refuses scripts (403, checked 2026-12-20). On that date all 414 played games matched the schedule on date and teams.
+- The run fails if a game from more than 3 days ago has no score, so stale data is noticed.
+
+## Clutch
+
+`load_clutch.py` turns the play-by-play into `team_clutch`. It is run by hand because the file is 944 MB. Delete `data/raw/PlayByPlay.parquet` first to get newer games.
+
+- Clutch is the last 5 minutes of the 4th quarter or overtime with the score within 5.
+- Ten published NBA.com 2025-26 clutch records all match. Shooting and turnovers follow the same rule but were not checked against a published number.
+- No net rating. It came out up to 13 points away from published NBA.com figures, whichever way possessions were counted.
+- Eight games from March 2020 have no play-by-play, so 2019-20 can be a game or two short for some teams.
+- Before 2019-20 a blank score is stored as 0-0, and team turnovers have team ID 0 with `h` or `v` in `location`.
