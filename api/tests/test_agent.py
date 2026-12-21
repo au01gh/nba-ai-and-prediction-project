@@ -52,14 +52,14 @@ assert calls[-1]["role"] == "tool" and calls[-1]["content"] == '{"wins": 1}', ca
 
 def always_wants_news(**kwargs):
     calls.append(kwargs["messages"][-1])
-    function = NS(name="search_nba_news", arguments="{}")
+    function = NS(name="get_nba_news", arguments="{}")
     return iter([chunk(tool_calls=[NS(index=0, id=f"call{len(calls)}", function=function)])])
 
 
 # News searches cost money, so they stop at their own lower limit.
 calls.clear()
 searched = []
-agent.TOOLS["search_nba_news"] = lambda **kwargs: searched.append(1) or {"articles": []}
+agent.TOOLS["get_nba_news"] = lambda **kwargs: searched.append(1) or {"articles": []}
 agent.litellm.completion = always_wants_news
 "".join(agent.answer([{"role": "user", "content": "hi"}]))
 assert len(searched) == agent.MAX_NEWS_SEARCHES, searched
@@ -69,7 +69,7 @@ assert "News search limit" in calls[-1]["content"], calls[-1]
 def cites_news(**kwargs):
     calls.append(kwargs["messages"][-1])
     if len(calls) == 1:
-        function = NS(name="search_nba_news", arguments="{}")
+        function = NS(name="get_nba_news", arguments="{}")
         return iter([chunk(tool_calls=[NS(index=0, id="call1", function=function)])])
     return iter(
         [
@@ -83,7 +83,7 @@ def cites_news(**kwargs):
 
 # Citations are numbered in order, even in odd brackets or split over pieces, with one list below.
 calls.clear()
-agent.TOOLS["search_nba_news"] = lambda **kwargs: {
+agent.TOOLS["get_nba_news"] = lambda **kwargs: {
     "articles": [
         {
             "title": "Out [x](http://evil.com) *",
@@ -109,6 +109,10 @@ agent.litellm.completion = lambda **kwargs: (
 )
 reply = "".join(agent.answer([{"role": "user", "content": "hi"}]))
 assert reply == f"Curry is out.{head}1. {a}\n2. {b}", reply
+
+# Every tool the model can call is described to it, and its name starts with get_.
+names = [tool["function"]["name"] for tool in agent.SCHEMAS]
+assert sorted(names) == sorted(agent.TOOLS) and all(n.startswith("get_") for n in names), names
 
 assert agent.run_tool("nope", "{}") == {"error": "Unknown tool nope."}
 assert "error" in agent.run_tool("get_team_stats", "not json")
