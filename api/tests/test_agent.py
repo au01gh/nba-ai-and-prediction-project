@@ -49,6 +49,60 @@ agent.litellm.completion = answers_after_one_tool
 assert list(agent.answer([{"role": "user", "content": "hi"}])) == ["Warriors are ", "14-13."]
 assert calls[-1]["role"] == "tool" and calls[-1]["content"] == '{"wins": 1}', calls
 
+
+def always_wants_news(**kwargs):
+    calls.append(kwargs["messages"][-1])
+    function = NS(name="search_nba_news", arguments="{}")
+    return iter([chunk(tool_calls=[NS(index=0, id=f"call{len(calls)}", function=function)])])
+
+
+# News searches cost money, so they stop at their own lower limit.
+calls.clear()
+searched = []
+agent.TOOLS["search_nba_news"] = lambda **kwargs: searched.append(1) or {"articles": []}
+agent.litellm.completion = always_wants_news
+"".join(agent.answer([{"role": "user", "content": "hi"}]))
+assert len(searched) == agent.MAX_NEWS_SEARCHES, searched
+assert "News search limit" in calls[-1]["content"], calls[-1]
+
+
+def cites_news(**kwargs):
+    calls.append(kwargs["messages"][-1])
+    if len(calls) == 1:
+        function = NS(name="search_nba_news", arguments="{}")
+        return iter([chunk(tool_calls=[NS(index=0, id="call1", function=function)])])
+    return iter(
+        [
+            chunk("Curry is out 【"),
+            chunk("2†L1"),
+            chunk("】. Moody too [1, 2]. No [9]"),
+            chunk(" [x"),
+        ]
+    )
+
+
+# Citations become links, even in odd brackets or split over pieces. Unknown ids disappear.
+calls.clear()
+agent.TOOLS["search_nba_news"] = lambda **kwargs: {
+    "articles": [
+        {"title": "a", "url": "https://a.com/1", "date": "2026-12-18", "snippet": ""},
+        {"title": "b", "url": "https://www.b.com/(2)", "date": "2026-12-19", "snippet": ""},
+    ]
+}
+agent.litellm.completion = cites_news
+reply = "".join(agent.answer([{"role": "user", "content": "hi"}]))
+a, b = "[a.com, 2026-12-18](https://a.com/1)", "[b.com, 2026-12-19](https://www.b.com/%282%29)"
+assert reply == f"Curry is out  {b}. Moody too {a} {b}. No [x", reply
+assert "http" not in calls[1]["content"] and '"id": 2' in calls[1]["content"], calls[1]
+
+# If the model forgets to cite, the sources are added at the end.
+calls.clear()
+agent.litellm.completion = lambda **kwargs: (
+    iter([chunk("Curry is out.")]) if calls else cites_news(**kwargs)
+)
+reply = "".join(agent.answer([{"role": "user", "content": "hi"}]))
+assert reply == f"Curry is out.\n\nSources: {a} {b}", reply
+
 assert agent.run_tool("nope", "{}") == {"error": "Unknown tool nope."}
 assert "error" in agent.run_tool("get_team_stats", "not json")
 print("ok")

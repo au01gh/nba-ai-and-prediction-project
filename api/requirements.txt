@@ -11,6 +11,7 @@ cachetools==7.3.6
 certifi==2026.11.20
 charset-normalizer==3.5.3
 click==8.5.1
+exa-py==2.31.0
 fastapi==0.168.3
 fastuuid==0.14.0
 filelock==4.7.0
