@@ -10,6 +10,7 @@ type Message = {
   role: "user" | "assistant";
   content: string;
   status?: "error" | "stopped";
+  problem?: string; // why the API refused, in words for the visitor
 };
 
 const MAX_CHARS = 20_000; // the API rejects longer messages
@@ -17,7 +18,7 @@ const MAX_CHARS = 20_000; // the API rejects longer messages
 const SUGGESTIONS = [
   "What is the Warriors' win percentage this season?",
   "What does net rating tell me?",
-  "How does rest affect results?",
+  "Who has the best defense this season?",
 ];
 
 const ICONS = {
@@ -60,7 +61,7 @@ export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [awake, setAwake] = useState(false);
+  const [server, setServer] = useState<"waking" | "online" | "offline">("waking");
   const used = useUsed();
   const request = useRef<AbortController | null>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -72,9 +73,9 @@ export default function Home() {
 
   // Wake the API while the visitor reads and types, so the first answer skips the start-up wait.
   useEffect(() => {
-    fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/health`, { mode: "no-cors" })
-      .catch(() => {})
-      .finally(() => setAwake(true));
+    fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/health`)
+      .then((res) => setServer(res.ok ? "online" : "offline"))
+      .catch(() => setServer("offline"));
   }, []);
 
   useEffect(() => {
@@ -95,7 +96,9 @@ export default function Home() {
     setBusy(true);
     let reply = "";
     let status: Message["status"];
-    const show = () => setMessages([...history, { role: "assistant", content: reply, status }]);
+    let problem: string | undefined;
+    const show = () =>
+      setMessages([...history, { role: "assistant", content: reply, status, problem }]);
     show();
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/chat`, {
@@ -104,12 +107,14 @@ export default function Home() {
         body: JSON.stringify({
           messages: history
             .filter((m) => m.content)
-            .slice(-20)
+            .slice(-6) // every message counts against the model's limit per minute
             .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_CHARS) })),
         }),
         signal: controller.signal,
       });
+      if (res.status === 429) problem = (await res.json()).detail;
       if (!res.ok || !res.body) throw new Error(`API returned ${res.status}`);
+      setServer("online");
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       while (true) {
@@ -156,14 +161,22 @@ export default function Home() {
   }
 
   return (
-    <main className={`cb ${locked ? "cb-locked" : ""} ${left === 1 ? "cb-low" : ""}`}>
+    <main
+      className={`cb ${locked ? "cb-locked" : ""} ${left === 1 ? "cb-low" : ""} ${server === "offline" ? "cb-down" : ""}`}
+    >
       <header className="cb-head">
         <div className="cb-avatar">
           <span className="dot" />
         </div>
         <div className="cb-title">
           <h1>Courtside</h1>
-          <span>{locked ? "Offline" : awake ? "Online" : "Waking up the server…"}</span>
+          <span>
+            {locked || server === "offline"
+              ? "Offline"
+              : server === "online"
+                ? "Online"
+                : "Waking up the server…"}
+          </span>
         </div>
         <div
           className={`cb-quota ${left === 1 ? "low" : ""} ${left === 0 ? "out" : ""}`}
@@ -205,7 +218,7 @@ export default function Home() {
             <p>
               {locked
                 ? "Daily limit reached. Back online tomorrow."
-                : "Ask about teams, matchups, or predictions."}
+                : "Ask about teams, matchups, or the latest news."}
             </p>
             <div className="cb-chips">
               {SUGGESTIONS.map((s) => (
@@ -262,15 +275,19 @@ export default function Home() {
                     <div
                       className="cb-typing"
                       role="img"
-                      aria-label={awake ? "Thinking" : "Waking up the server"}
+                      aria-label={server === "waking" ? "Waking up the server" : "Thinking"}
                     >
                       <i />
                       <i />
                       <i />
-                      {!awake && <span>Waking up the server, about 15 seconds</span>}
+                      {server === "waking" && <span>Waking up the server, about 15 seconds</span>}
                     </div>
                   ) : (
-                    <p>{m.status === "error" ? "Something went wrong. Try again." : "Stopped."}</p>
+                    <p>
+                      {m.status === "error"
+                        ? (m.problem ?? "Something went wrong. Try again.")
+                        : "Stopped."}
+                    </p>
                   )}
                   {!streaming && (
                     <div className="cb-actions">

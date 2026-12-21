@@ -61,7 +61,7 @@ Left as is:
 
 ## Clutch
 
-`load_clutch.py` turns the play-by-play into `team_clutch`. It is run by hand because the file is 944 MB. Delete `data/raw/PlayByPlay.parquet` first to get newer games.
+`load_clutch.py` turns the play-by-play into `team_clutch`. `.github/workflows/clutch.yml` runs it every Monday at 11:30 UTC, not daily, because the file is 944 MB. To run it by hand, delete `data/raw/PlayByPlay.parquet` first to get newer games.
 
 - Clutch is the last 5 minutes of the 4th quarter or overtime with the score within 5.
 - Ten published NBA.com 2025-26 clutch records all match. Shooting and turnovers follow the same rule but were not checked against a published number.
