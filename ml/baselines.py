@@ -37,7 +37,9 @@ def baselines(train, valid):
 
 if __name__ == "__main__":
     sets = ROOT / "data" / "out" / "features"
-    scores = baselines(*(pd.read_parquet(sets / f"{name}.parquet") for name in ("train", "validation")))
+    scores = baselines(
+        *(pd.read_parquet(sets / f"{name}.parquet") for name in ("train", "validation"))
+    )
     out = ROOT / "ml" / "out" / "metrics_baselines.json"
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(scores, indent=2))
