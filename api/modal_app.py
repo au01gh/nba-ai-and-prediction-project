@@ -26,4 +26,21 @@ with image.imports():
 @modal.concurrent(max_inputs=20)
 @modal.asgi_app(label="api")
 def api():
+    import os
+
+    import sentry_sdk
+
+    # Started here, after the snapshot is restored, so local runs and tests send nothing.
+    if os.environ.get("SENTRY_DSN"):
+        sentry_sdk.init(
+            dsn=os.environ["SENTRY_DSN"],
+            traces_sample_rate=0.1,
+            # Keep visitors' questions, answers and IP addresses out of Sentry.
+            data_collection={
+                "user_info": False,
+                "http_bodies": [],
+                "gen_ai": {"inputs": False, "outputs": False},
+                "stack_frame_variables": False,
+            },
+        )
     return web_app

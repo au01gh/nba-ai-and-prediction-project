@@ -1,4 +1,5 @@
 import logging
+import os
 from itertools import chain
 from typing import Annotated, Literal
 
@@ -9,6 +10,11 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from agent import answer
+
+# Langfuse records each model call with its messages, tool calls and token counts (Step 8d).
+if os.environ.get("LANGFUSE_PUBLIC_KEY"):
+    litellm.success_callback = ["langfuse"]
+    litellm.failure_callback = ["langfuse"]
 
 app = FastAPI()
 app.add_middleware(
