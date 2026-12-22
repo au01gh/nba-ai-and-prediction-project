@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import re
+import uuid
 from datetime import datetime
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -147,8 +148,9 @@ def answer(messages):
     ]
     calls = searches = 0
     articles, cited = {}, []
+    trace = str(uuid.uuid4())  # groups this question's model calls into one Langfuse trace
     # Each round makes at least one tool call, and once the limit is hit tools are switched off.
-    for _ in range(MAX_TOOL_CALLS + 1):
+    for round_ in range(1, MAX_TOOL_CALLS + 2):
         stream = litellm.completion(
             model=os.environ["MODEL_NAME"],
             messages=messages,
@@ -156,6 +158,11 @@ def answer(messages):
             tool_choice="auto" if calls < MAX_TOOL_CALLS else "none",
             timeout=60,
             stream=True,
+            metadata={
+                "trace_id": trace,
+                "trace_name": "chat",
+                "generation_name": f"round {round_}",
+            },
         )
         text, held, wanted = "", "", {}
         for chunk in stream:
