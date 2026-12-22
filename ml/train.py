@@ -1,11 +1,15 @@
 """Train the win model: XGBoost on the 10 inputs from data/features.py.
 
-Picks the settings with the lowest validation log loss, then scores the test season once.
-Writes ml/out/model.json and ml/out/metrics.json.
-Run with: python ml/train.py (after data/features.py)
+Picks the settings with the lowest validation log loss, then scores the test season once and
+compares it with the model the API uses now. Then refits the same settings on every game.
+Writes ml/out/model.json and ml/out/metrics.json. Steps: ml/RETRAIN.md.
+Run with: python ml/train.py (after data/features.py). Add --upload to push the new model to
+Hugging Face when it is no worse than the current one (needs HF_TOKEN).
 """
 
 import json
+import os
+import re
 import sys
 from datetime import date
 from itertools import product
@@ -13,7 +17,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import xgboost as xgb
 from baselines import baselines
+from dotenv import load_dotenv
+from huggingface_hub import HfApi, hf_hub_download
 from sklearn.metrics import accuracy_score, brier_score_loss, log_loss
 from xgboost import XGBClassifier
 
@@ -21,6 +28,7 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "data"))
 from features import FEATURES  # noqa: E402
 
+REPO = "au01hf/nba-ai-and-prediction-project"
 GRID = {"max_depth": [2, 3, 4], "learning_rate": [0.03, 0.1]}
 
 
@@ -61,11 +69,30 @@ def fit(train, valid, **settings):
     return model
 
 
+def current_model(test):
+    """The model the API uses now, scored on test games it was not trained on."""
+    # The API pins the version in code; read it there so the two cannot disagree.
+    revision = re.search(r'REVISION = "(\w+)"', (ROOT / "api/tools/predict.py").read_text())[1]
+
+    def get(name):
+        return hf_hub_download(REPO, name, revision=revision, token=os.environ["HF_TOKEN"])
+
+    booster = xgb.Booster()
+    booster.load_model(get("model.json"))
+    # A refit model has seen test games up to its "through" date, so only newer games count.
+    since = json.loads(Path(get("metrics.json")).read_text()).get("refit", {}).get("through")
+    games = test[test.game_date.astype(str) > since] if since else test
+    trees = (0, int(booster.attr("best_iteration")) + 1)
+    prob = booster.predict(xgb.DMatrix(games[FEATURES]), iteration_range=trees)
+    return {"revision": revision, "games": len(games), "since": since, "prob": prob, "rows": games}
+
+
 if __name__ == "__main__":
     sets = {
         n: pd.read_parquet(ROOT / "data/out/features" / f"{n}.parquet")
         for n in ("train", "validation", "test")
     }
+    load_dotenv()
     train, valid, test = sets.values()
     tried = []
     for depth, rate in product(*GRID.values()):
@@ -91,6 +118,22 @@ if __name__ == "__main__":
         )
     # The test season is used once, here, after every choice is made.
     test_prob = model.predict_proba(test[FEATURES])[:, 1]
+    current = current_model(test)
+    same_games = current["rows"]
+    new_loss = log_loss(same_games.home_win, model.predict_proba(same_games[FEATURES])[:, 1])
+    current_loss = log_loss(same_games.home_win, current["prob"])
+    # Refit on every finished game with the chosen settings, so the newest games count too.
+    everything = pd.concat([train, valid, test])
+    final = XGBClassifier(
+        n_estimators=model.best_iteration + 1,
+        eval_metric="logloss",
+        random_state=0,
+        max_depth=best["max_depth"],
+        learning_rate=best["learning_rate"],
+    )
+    final.fit(everything[FEATURES], everything.home_win)
+    final.get_booster().set_attr(best_iteration=str(model.best_iteration))  # the API reads this
+    final_prob = final.predict_proba(test[FEATURES])[:, 1]
     metrics = {
         "trained_on": date.today().isoformat(),
         "seasons": {n: [s.season.min(), s.season.max()] for n, s in sets.items()},
@@ -102,11 +145,45 @@ if __name__ == "__main__":
         "baselines": {"validation": baselines(train, valid), "test": baselines(train, test)},
         "calibration_validation": calibration(valid.home_win, valid_prob),
         "calibration_test": calibration(test.home_win, test_prob),
+        "test_games": {"count": len(test), "through": str(test.game_date.max())},
+        "against_current": {
+            "revision": current["revision"],
+            "games": current["games"],
+            "after": current["since"],
+            "new_log_loss": float(new_loss),
+            "current_log_loss": float(current_loss),
+        },
+        # Its test score is not honest (it trained on those games); test_predict.py uses it to
+        # check that the API rebuilds the same inputs.
+        "refit": {
+            "games": len(everything),
+            "through": str(everything.game_date.max()),
+            "test_log_loss": float(
+                log_loss(test.home_win, final.predict_proba(test[FEATURES])[:, 1])
+            ),
+        },
     }
     out = ROOT / "ml" / "out"
     out.mkdir(exist_ok=True)
-    model.save_model(out / "model.json")
+    final.save_model(out / "model.json")
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2))
     for name in ("validation", "test"):
         rows = {"model": metrics[name], **metrics["baselines"][name]}
         print(name, {k: (f"{v['accuracy']:.1%}", round(v["log_loss"], 4)) for k, v in rows.items()})
+    print(
+        f"on {current['games']} test games: new {new_loss:.4f}, current {current_loss:.4f} "
+        f"({current['revision'][:7]})"
+    )
+    if new_loss > current_loss:
+        raise SystemExit("The new model is worse than the current one. Keep the current one.")
+    if "--upload" in sys.argv:
+        api = HfApi(token=os.environ["HF_TOKEN"])
+        if not api.model_info(REPO).private:
+            raise SystemExit(f"{REPO} is public, not uploading")
+        commit = api.upload_folder(
+            folder_path=out,
+            repo_id=REPO,
+            allow_patterns=["model.json", "metrics.json"],
+            commit_message=f"retrain through {metrics['refit']['through']}",
+        )
+        print("uploaded. To promote, set REVISION in api/tools/predict.py to", commit.oid)

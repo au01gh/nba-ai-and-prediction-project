@@ -2,14 +2,14 @@
 
 Training and the API both call build_features, so the math is written only once. It uses no
 extra libraries, which keeps the API small.
-Run with: python data/features.py (needs DATABASE_URL and HF_TOKEN). It splits the rows by season
-into data/out/features and uploads them to the private Hugging Face dataset.
+Run with: python data/features.py (needs DATABASE_URL). It splits the rows by season into
+data/out/features. Add --upload to push them to the private Hugging Face dataset (needs HF_TOKEN).
 """
 
 from collections import defaultdict
 
 # Seasons before VALID are for training. Split by time, so the model never learns from the future.
-VALID, TEST = "2024-25", "2025-26"
+VALID, TEST = "2025-26", "2026-27"
 MIN_GAMES = 5  # averages over fewer games are too thin to learn from
 FEATURES = [
     f"{side}_{stat}"
@@ -60,6 +60,7 @@ def build_features(games):
 
 if __name__ == "__main__":
     import os
+    import sys
 
     import pandas as pd
     import psycopg
@@ -85,4 +86,5 @@ if __name__ == "__main__":
             f"{name}: {len(rows)} rows, {rows.season.min()} to {rows.season.max()}, "
             f"home teams won {rows.home_win.mean():.1%}"
         )
-    upload()
+    if "--upload" in sys.argv:
+        upload()
