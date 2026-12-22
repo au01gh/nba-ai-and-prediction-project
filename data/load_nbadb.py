@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from huggingface_hub import hf_hub_download
 from psycopg import sql
 
-REPO = "auhf01/nba-ai-and-prediction-project"
+REPO = "au01hf/nba-ai-and-prediction-project"
 TABLES = {"teams": ["team_id"], "games": ["game_id"], "team_box": ["game_id", "team_id"]}
 
 
