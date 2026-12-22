@@ -6,6 +6,8 @@ image = (
     modal.Image.debian_slim(python_version="3.11")
     .pip_install_from_requirements("api/requirements.txt")
     .add_local_python_source("main", "agent", "db", "tools")
+    # The feature function is shared with training, so it is copied, not rewritten.
+    .add_local_file("data/features.py", "/root/features.py")
 )
 app = modal.App("nba-ai-and-prediction-project", image=image)
 
