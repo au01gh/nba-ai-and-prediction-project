@@ -218,7 +218,7 @@ export default function Home() {
             <p>
               {locked
                 ? "Daily limit reached. Back online tomorrow."
-                : "Ask about teams, matchups, or the latest news."}
+                : "Ask about teams, matchups, predictions or the latest news."}
             </p>
             <div className="cb-chips">
               {SUGGESTIONS.map((s) => (
