@@ -11,4 +11,4 @@ __pycache__/
 .venv/
 .next/
 kaggle.json
-evals/evidence_cache.json
+evals/check-eval/evidence_cache.json

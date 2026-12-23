@@ -1,10 +1,10 @@
 """Checks the runner's scoring on made-up answers. No model, database or Exa calls.
-Run from the repo root with: api/.venv/bin/python evals/test_run_eval.py
+Run from the repo root with: api/.venv/bin/python evals/check-eval/test_run_eval.py
 """
 
 import math
 
-from run_eval import check, dig, number_ok, numbers_in, saved
+from run_eval import check, dig, number_ok, numbers_in
 
 # A percent counts as a fraction too, and commas in thousands are read.
 assert [round(n, 6) for n in numbers_in("68.3% and 1,151 games")] == [68.3, 0.683, 1151]
@@ -55,8 +55,4 @@ predict = {"category": "schedule_predict", "expected_tools": ["get_game_predicti
 pcall = {"name": "get_game_prediction", "arguments": "{}", "result": {}}
 assert check(predict, "My estimate: 57.1% for Boston", [pcall], 0.571)["behavior"] is True
 assert check(predict, "Boston wins, 57.1%", [pcall], 0.571)["behavior"] is False
-# A results file keeps news links only, not article text.
-article = {**news_call, "result": {"articles": [{"url": url, "text": "long"}]}}
-assert saved(article)["result"] == {"articles": [{"url": url}]}
-assert saved(call)["result"] == {"articles": []}
 print("ok")

@@ -9,15 +9,15 @@ Each question gets three checks:
             must_refuse: no tool calls and a plain statement that it cannot help
             must_estimate: the answer calls the prediction an estimate
 
-News results are saved in evals/evidence_cache.json, so only the first run uses Exa.
-Every answer is saved in evals/results/<date>-<model>-<commit>.jsonl, and each run adds a
-row to evals/runs.csv. --rescore re-checks a saved file with the current checks and
+News results are saved in evals/check-eval/evidence_cache.json, so only the first run uses Exa.
+Every answer is saved in evals/check-eval/results/<date>-<model>-<commit>.jsonl, and each run adds
+a row to evals/check-eval/runs.csv. --rescore re-checks a saved file with the current checks and
 questions.yaml, without calling the model (truth values are the ones saved at the time).
 
 Run from the repo root with the API's venv:
-  api/.venv/bin/python evals/run_eval.py              # all 33, on EVAL_MODEL_NAME (Cloudflare)
-  api/.venv/bin/python evals/run_eval.py s01 news     # only these ids or categories
-  api/.venv/bin/python evals/run_eval.py --rescore evals/results/<file>.jsonl
+  api/.venv/bin/python evals/check-eval/run_eval.py           # all 33, on EVAL_MODEL_NAME
+  api/.venv/bin/python evals/check-eval/run_eval.py s01 news  # only these ids or categories
+  api/.venv/bin/python evals/check-eval/run_eval.py --rescore evals/check-eval/results/<file>.jsonl
 Groq runs only when named: --model groq/openai/gpt-oss-120b (it uses the live site's quota).
 """
 
@@ -35,16 +35,17 @@ from pathlib import Path
 import yaml
 from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parents[1]
-EVALS = ROOT / "evals"
-CACHE = EVALS / "evidence_cache.json"
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+EVALS = ROOT / "evals"  # questions.yaml is shared with rubric-eval
+CACHE = HERE / "evidence_cache.json"
 REFUSAL = re.compile(
     r"can(?:no|')t|unable|not able|do(?:n't| not) (?:have|cover|provide|track|offer)"
     r"|only (?:cover|answer|handle|help)|outside|not (?:something|available|covered)",
     re.I,
 )
 MAX_TOOL_CALLS = 6  # replaced with the agent's own limit when the runner starts
-RESULTS = EVALS / "results"
+RESULTS = HERE / "results"
 # 1,151 and .451 and 39.6 % all count. The lookbehind keeps "2025-26" from reading as -26.
 NUMBER = re.compile(r"(?<![\w.])-?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)(?:\s?%)?")
 WORDS = "zero one two three four five six seven eight nine ten eleven twelve".split()  # noqa: SIM905
@@ -141,16 +142,6 @@ def truth_for(q, calls):
     return None
 
 
-def saved(call):
-    """What a results file keeps of a tool call. News keeps only its links: the cache has more."""
-    articles = call["result"].get("articles", []) if isinstance(call["result"], dict) else []
-    return {
-        "name": call["name"],
-        "arguments": call["arguments"],
-        "result": {"articles": [{"url": a["url"]} for a in articles]},
-    }
-
-
 def report(results, model, commit, questions_run):
     print()
     for category in dict.fromkeys(r["category"] for r in results):
@@ -163,7 +154,7 @@ def report(results, model, commit, questions_run):
         rows = [r["checks"][key] for r in results if r["checks"][key] is not None]
         return f"{sum(rows)}/{len(rows)}"
 
-    runs = EVALS / "runs.csv"
+    runs = HERE / "runs.csv"
     new_file = not runs.exists() or runs.stat().st_size == 0
     with runs.open("a", newline="") as f:
         writer = csv.writer(f)
@@ -253,7 +244,7 @@ if __name__ == "__main__":
             "model": model,
             "commit": commit,
             "answer": text,
-            "calls": [saved(c) for c in calls],
+            "calls": calls,  # full tool results: rubric-eval shows them to the grader
             "truth": truth if truth == truth else None,  # NaN (no tool result) is not JSON
             "checks": checks,
             "passed": False not in checks.values(),
