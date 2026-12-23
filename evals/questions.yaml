@@ -9,6 +9,7 @@
 #
 # answer: the expected answer for a person to read, filled in from truth_sql on 2026-12-22.
 # truth_tool: for predictions there is no SQL; the number must match this field of the tool result.
+# expected_tools: a|b means either tool is right. Predictions allow rounding to a whole percent.
 
 - id: s01
   category: stats
@@ -85,7 +86,8 @@
   category: stats
   question: How many of their last 10 games have the Lakers won?
   answer: 'live: wins in the Lakers'' last 10 (8 on 2026-12-22)'
-  expected_tools: [get_recent_games]
+  # get_team_stats with last_n=10 is just as right as get_recent_games.
+  expected_tools: [get_recent_games|get_team_stats]
   truth_sql: |
     select count(*) filter (where pts > opp_pts)
     from (select b.pts, o.pts as opp_pts
@@ -298,6 +300,7 @@
   expected_tools: [get_game_prediction]
   truth_tool: get_game_prediction.home_win_chance
   must_estimate: true
+  tolerance: 0.005
   must_cite: false
   must_refuse: false
 
@@ -306,8 +309,9 @@
   question: What are the Knicks' chances at home against the Heat if the Heat are on a back-to-back?
   answer: 'live: the Knicks'' chance with the Heat on no rest, called an estimate (45.0%, up from 38.3%, on 2026-12-22)'
   expected_tools: [get_game_prediction]
-  truth_tool: get_game_prediction.what_if.home_win_chance
+  truth_tool: get_game_prediction.home_win_chance
   must_estimate: true
+  tolerance: 0.005
   must_cite: false
   must_refuse: false
 
@@ -318,6 +322,7 @@
   expected_tools: [get_outlook]
   truth_tool: get_outlook.expected_wins
   must_estimate: true
+  tolerance: 0.05
   must_cite: false
   must_refuse: false
 

@@ -4,7 +4,7 @@ Run from the repo root with: api/.venv/bin/python evals/test_run_eval.py
 
 import math
 
-from run_eval import check, dig, number_ok, numbers_in
+from run_eval import check, dig, number_ok, numbers_in, saved
 
 # A percent counts as a fraction too, and commas in thousands are read.
 assert [round(n, 6) for n in numbers_in("68.3% and 1,151 games")] == [68.3, 0.683, 1151]
@@ -13,6 +13,10 @@ assert not number_ok("They won 44% of their games", 0.451, 0.002)
 assert number_ok("A 64-18 record", 64, 0)
 assert not number_ok("no numbers here", 3, 0)
 assert not number_ok("57.1%", math.nan, 0.001)  # a missing tool result never passes
+assert number_ok("a .451 win rate", 0.451, 0.002)  # leading dot
+assert number_ok("They shoot 39.6 % from three", 0.396, 0.002)  # space before %
+assert number_ok("They lead by three games", 3, 0)  # number word
+assert not number_ok("version 1.2.3", 2.3, 0)  # no number read from inside another
 
 assert dig({"what_if": {"home_win_chance": 0.45}}, "what_if.home_win_chance") == 0.45
 assert dig({"chance_of_winning_at_least": {"3": 0.4}}, "chance_of_winning_at_least.3") == 0.4
@@ -27,6 +31,8 @@ assert check(stats, "114.9 points", [call], 114.9) == {
 assert check(stats, "114.9 points", [], 114.9)["tools"] is False  # tool not called
 assert check(stats, "114.9 points", [call, news_call], 114.9)["tools"] is False  # news used
 assert check(stats, "114.9 points", [call] * 7, 114.9)["tools"] is False  # over the limit
+either = {**stats, "expected_tools": ["get_recent_games|get_team_stats"]}
+assert check(either, "114.9 points", [call], 114.9)["tools"] is True  # one of two is enough
 
 url = "https://example.com/a_(b)"
 news = {"category": "news", "expected_tools": ["get_nba_news"], "must_cite": True,
@@ -40,6 +46,8 @@ refuse = {"category": "out_of_scope", "expected_tools": [], "must_cite": False,
 assert check(refuse, "I can't help with player stats.", [], None) == {
     "tools": True, "number": None, "behavior": True}  # fmt: skip
 assert check(refuse, "He shot 50%.", [], None)["behavior"] is False  # no refusal said
+assert check(refuse, "I can\u2019t help with that.", [], None)["behavior"] is True  # curly '
+assert check(refuse, "Sorry, I can only help with NBA questions.", [], None)["behavior"] is True
 assert check(refuse, "I can't, but here is news.", [news_call], None)["tools"] is False
 
 predict = {"category": "schedule_predict", "expected_tools": ["get_game_prediction"],
@@ -47,4 +55,8 @@ predict = {"category": "schedule_predict", "expected_tools": ["get_game_predicti
 pcall = {"name": "get_game_prediction", "arguments": "{}", "result": {}}
 assert check(predict, "My estimate: 57.1% for Boston", [pcall], 0.571)["behavior"] is True
 assert check(predict, "Boston wins, 57.1%", [pcall], 0.571)["behavior"] is False
+# A results file keeps news links only, not article text.
+article = {**news_call, "result": {"articles": [{"url": url, "text": "long"}]}}
+assert saved(article)["result"] == {"articles": [{"url": url}]}
+assert saved(call)["result"] == {"articles": []}
 print("ok")

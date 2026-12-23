@@ -1,0 +1,7 @@
+date,model,commit,questions,tools,number,behavior,passed
+2026-12-22,cloudflare/@cf/openai/gpt-oss-120b,0e43c10,s03,1/1,1/1,0/0,1/1
+2026-12-22,cloudflare/@cf/openai/gpt-oss-120b,0e43c10,s01 f01 f02 g01 g02 c01 c02 r01 r02 d01 d02 s02 s04 s05 f03 d03 p01 p02 p03 p04 n01 n02 n03 n04 o01 o02 o03 o04 o05,28/29,11/20,5/12,13/29
+2026-12-22,cloudflare/@cf/openai/gpt-oss-120b,0e43c10,all,28/30,20/21,9/12,26/30
+2026-12-22,cloudflare/@cf/openai/gpt-oss-120b,0e43c10,rescore 2026-12-22-cloudflare_cf_openai_gpt-oss-120b-0e43c10.jsonl,28/30,20/21,10/12,27/30
+2026-12-22,cloudflare/@cf/openai/gpt-oss-120b,0e43c10,all,29/30,20/21,12/12,28/30
+2026-12-22,cloudflare/@cf/openai/gpt-oss-120b,0e43c10,p02,1/1,1/1,1/1,1/1
