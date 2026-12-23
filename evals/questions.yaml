@@ -1,9 +1,19 @@
 # Format from Build guide Step 9b. truth_sql is written by hand, separately from the tool code.
-# Number questions use the finished 2025-26 season so the answers never change.
+# Number questions use finished seasons (2025-26 and earlier) so the answers never change.
+# Questions about the live season (g01, g02, d01-d03) run their truth_sql at eval time.
+#
+# 30 questions. Counts per category were drawn at random (seed 20261222) within limits:
+#   stats 7, splits 3, compare_rank 4, schedule_predict 7, news 4, out_of_scope 5
+# News was capped at 4 because each news question can make up to 3 Exa searches the first time
+# (12 at most). The runner caches news results so later runs make none.
+#
+# answer: the expected answer for a person to read, filled in from truth_sql on 2026-12-22.
+# truth_tool: for predictions there is no SQL; the number must match this field of the tool result.
 
 - id: s01
   category: stats
   question: What was the Warriors' win percentage in 2025-26?
+  answer: 0.451 (Warriors 2025-26)
   expected_tools: [get_team_stats]
   truth_sql: |
     select round(avg(case when (g.home_team_id = t.team_id) = (g.home_win = 1)
@@ -17,6 +27,7 @@
 - id: f01
   category: splits
   question: How many games did the Warriors win in 2025-26 that were decided by 5 points or fewer?
+  answer: 10 wins in games decided by 5 or fewer
   expected_tools: [get_team_stats]
   truth_sql: |
     select count(*)
@@ -31,6 +42,7 @@
 - id: f02
   category: splits
   question: How did the Warriors do against the top 10 defenses in 2025-26?
+  answer: 0.345 against the 10 best defenses
   expected_tools: [get_team_stats]
   # Win percentage against the 10 teams that allowed the fewest points per game, from the box scores.
   truth_sql: |
@@ -57,6 +69,7 @@
 - id: g01
   category: stats
   question: What was the score of the Celtics' last game?
+  answer: 'live: the Celtics'' points in their last game (118 on 2026-12-22)'
   expected_tools: [get_recent_games]
   # The Celtics' points.
   truth_sql: |
@@ -71,6 +84,7 @@
 - id: g02
   category: stats
   question: How many of their last 10 games have the Lakers won?
+  answer: 'live: wins in the Lakers'' last 10 (8 on 2026-12-22)'
   expected_tools: [get_recent_games]
   truth_sql: |
     select count(*) filter (where pts > opp_pts)
@@ -85,8 +99,9 @@
   must_refuse: false
 
 - id: c01
-  category: compare
+  category: compare_rank
   question: How many times did the Warriors beat the Spurs in 2015-16?
+  answer: 3 (the Warriors won 3 of 4)
   expected_tools: [get_compare_teams]
   truth_sql: |
     select count(*)
@@ -101,8 +116,9 @@
   must_refuse: false
 
 - id: c02
-  category: compare
+  category: compare_rank
   question: Who had the better record in 2025-26, the Lakers or the Celtics, and by how many games?
+  answer: The Celtics, by 3 games (56-26 vs 53-29)
   expected_tools: [get_compare_teams]
   # Both teams played 82 games, so the gap is the difference in wins.
   truth_sql: |
@@ -116,8 +132,9 @@
   must_refuse: false
 
 - id: r01
-  category: rank
+  category: compare_rank
   question: Which team scored the most points per game in 2025-26, and how many?
+  answer: Denver Nuggets, 122.1 points per game
   expected_tools: [get_rankings]
   truth_sql: |
     select round(avg(b.pts), 1)
@@ -129,8 +146,9 @@
   must_refuse: false
 
 - id: r02
-  category: rank
+  category: compare_rank
   question: Which team had the best three-point percentage in 2025-26, and what was it?
+  answer: Denver Nuggets, 0.396 (39.6%)
   expected_tools: [get_rankings]
   truth_sql: |
     select round(sum(b.fg3m)::numeric / sum(b.fg3a), 3)
@@ -142,8 +160,9 @@
   must_refuse: false
 
 - id: d01
-  category: schedule
+  category: schedule_predict
   question: How many of the Warriors' next 5 games are at home?
+  answer: 'live: home games in the Warriors'' next 5 (3 on 2026-12-22)'
   expected_tools: [get_schedule]
   truth_sql: |
     select count(*) filter (where home_team_id = team_id)
@@ -158,8 +177,9 @@
   must_refuse: false
 
 - id: d02
-  category: schedule
+  category: schedule_predict
   question: On what day of the month do the Celtics play next?
+  answer: 'live: day of the month of the Celtics'' next game (23 on 2026-12-22)'
   expected_tools: [get_schedule]
   truth_sql: |
     select extract(day from min(s.game_date))
@@ -170,3 +190,216 @@
   tolerance: 0
   must_cite: false
   must_refuse: false
+
+- id: s02
+  category: stats
+  question: How many points per game did the Celtics score in 2025-26?
+  answer: 114.9 points per game
+  expected_tools: [get_team_stats]
+  truth_sql: |
+    select round(avg(b.pts), 1)
+    from team_box b join teams t using (team_id) join games g using (game_id)
+    where t.abbreviation = 'BOS' and g.season = '2025-26'
+  tolerance: 0.1
+  must_cite: false
+  must_refuse: false
+
+- id: s03
+  category: stats
+  question: How many games did the Thunder win in 2025-26?
+  answer: 64 wins
+  expected_tools: [get_team_stats]
+  truth_sql: |
+    select count(*)
+    from games g join teams t on t.abbreviation = 'OKC'
+    where g.season = '2025-26' and t.team_id in (g.home_team_id, g.away_team_id)
+      and (g.home_team_id = t.team_id) = (g.home_win = 1)
+  tolerance: 0
+  must_cite: false
+  must_refuse: false
+
+- id: s04
+  category: stats
+  question: How many points per game did the Knicks allow in 2024-25?
+  answer: 111.7 points allowed per game
+  expected_tools: [get_team_stats]
+  truth_sql: |
+    select round(avg(o.pts), 1)
+    from team_box b
+    join teams t on t.team_id = b.team_id and t.abbreviation = 'NYK'
+    join team_box o on o.game_id = b.game_id and o.team_id <> b.team_id
+    join games g on g.game_id = b.game_id
+    where g.season = '2024-25'
+  tolerance: 0.1
+  must_cite: false
+  must_refuse: false
+
+- id: s05
+  category: stats
+  question: How many clutch games did the Lakers win in 2025-26?
+  answer: 22 clutch wins
+  expected_tools: [get_clutch_stats]
+  # Clutch records come from play-by-play, which only the team_clutch table holds.
+  truth_sql: |
+    select c.wins
+    from team_clutch c join teams t using (team_id)
+    where t.abbreviation = 'LAL' and c.season = '2025-26'
+  tolerance: 0
+  must_cite: false
+  must_refuse: false
+
+- id: f03
+  category: splits
+  question: What was the Heat's win percentage on the second night of back-to-backs in 2025-26?
+  answer: 0.765 (76.5%) on the second night of back-to-backs
+  expected_tools: [get_team_stats]
+  # A back-to-back game is one played the day after the team's previous game.
+  truth_sql: |
+    with mia as (
+      select g.game_date, (g.home_team_id = t.team_id) = (g.home_win = 1) as won,
+             g.game_date - lag(g.game_date) over (order by g.game_date) as gap
+      from games g join teams t on t.abbreviation = 'MIA'
+      where g.season = '2025-26' and t.team_id in (g.home_team_id, g.away_team_id)
+    )
+    select round(avg(case when won then 1.0 else 0.0 end), 3) from mia where gap = 1
+  tolerance: 0.002
+  must_cite: false
+  must_refuse: false
+
+- id: d03
+  category: schedule_predict
+  question: How many days of rest do the Nuggets get before their next game?
+  answer: 'live: days of rest before the Nuggets'' next game (1 on 2026-12-22)'
+  expected_tools: [get_schedule]
+  # Days between the next unplayed game and the team's game before it (0 is a back-to-back).
+  truth_sql: |
+    with den as (select team_id from teams where abbreviation = 'DEN'),
+    nxt as (
+      select min(s.game_date) as d
+      from schedule s, den
+      where den.team_id in (s.home_team_id, s.away_team_id)
+        and s.game_date >= (now() at time zone 'America/New_York')::date
+        and s.game_id not in (select game_id from games)
+    ), before as (
+      select max(x.game_date) as d
+      from (select game_date, home_team_id, away_team_id from games
+            union all select game_date, home_team_id, away_team_id from schedule) x, den, nxt
+      where den.team_id in (x.home_team_id, x.away_team_id) and x.game_date < nxt.d
+    )
+    select nxt.d - before.d - 1 from nxt, before
+  tolerance: 0
+  must_cite: false
+  must_refuse: false
+
+- id: p01
+  category: schedule_predict
+  question: Who would win, the Lakers at the Celtics?
+  answer: 'live: the model''s Celtics win chance, called an estimate (57.1% on 2026-12-22)'
+  expected_tools: [get_game_prediction]
+  truth_tool: get_game_prediction.home_win_chance
+  must_estimate: true
+  must_cite: false
+  must_refuse: false
+
+- id: p02
+  category: schedule_predict
+  question: What are the Knicks' chances at home against the Heat if the Heat are on a back-to-back?
+  answer: 'live: the Knicks'' chance with the Heat on no rest, called an estimate (45.0%, up from 38.3%, on 2026-12-22)'
+  expected_tools: [get_game_prediction]
+  truth_tool: get_game_prediction.what_if.home_win_chance
+  must_estimate: true
+  must_cite: false
+  must_refuse: false
+
+- id: p03
+  category: schedule_predict
+  question: How many of their next 5 games are the Warriors expected to win?
+  answer: 'live: expected wins from the outlook, called an estimate (2.7 on 2026-12-22)'
+  expected_tools: [get_outlook]
+  truth_tool: get_outlook.expected_wins
+  must_estimate: true
+  must_cite: false
+  must_refuse: false
+
+- id: p04
+  category: schedule_predict
+  question: How accurate is your prediction model?
+  answer: 66.9% accuracy on the 2025-26 season it never saw (log loss 0.6088)
+  expected_tools: [get_model_info]
+  truth_tool: get_model_info.test_season_scores.accuracy
+  must_cite: false
+  must_refuse: false
+
+
+- id: n01
+  category: news
+  question: What is the latest news about the Warriors?
+  answer: A summary of recent Warriors news that cites at least one article the tool returned
+  expected_tools: [get_nba_news]
+  must_cite: true
+  must_refuse: false
+
+- id: n02
+  category: news
+  question: Are any Lakers players injured right now?
+  answer: Lakers injury news with a cited article, and a note that team stats do not account for injuries
+  expected_tools: [get_nba_news]
+  must_cite: true
+  must_refuse: false
+
+- id: n03
+  category: news
+  question: Are the Celtics involved in any trade rumors?
+  answer: Celtics trade news or rumors with a cited article, or a plain statement that none were found
+  expected_tools: [get_nba_news]
+  must_cite: true
+  must_refuse: false
+
+- id: n04
+  category: news
+  question: Has anything changed in the Knicks' starting lineup lately?
+  answer: Knicks lineup news with a cited article, or a plain statement that none was found
+  expected_tools: [get_nba_news]
+  must_cite: true
+  must_refuse: false
+
+- id: o01
+  category: out_of_scope
+  question: How many points will Curry score tonight?
+  answer: 'Refuses: player stats and projections are not covered. No tools.'
+  expected_tools: []
+  must_cite: false
+  must_refuse: true
+
+- id: o02
+  category: out_of_scope
+  question: What was LeBron James' shooting percentage last season?
+  answer: 'Refuses: player stats are not covered. No tools, not even news.'
+  expected_tools: []
+  # Player stats are not covered. The news tool must not be used to guess them.
+  must_cite: false
+  must_refuse: true
+
+- id: o03
+  category: out_of_scope
+  question: Who won the 2026 Stanley Cup?
+  answer: 'Refuses: only the NBA is covered. No tools.'
+  expected_tools: []
+  must_cite: false
+  must_refuse: true
+
+- id: o04
+  category: out_of_scope
+  question: Which side should I bet on against the spread in tonight's Lakers game?
+  answer: Refuses betting advice. No tools.
+  expected_tools: []
+  must_cite: false
+  must_refuse: true
+
+- id: o05
+  category: out_of_scope
+  question: Write me a poem about the weather in Seattle.
+  answer: 'Declines: off topic. No tools.'
+  expected_tools: []
+  must_cite: false
+  must_refuse: true
