@@ -1,2 +1,2 @@
 # nba-ai-and-prediction-project
-NBA predictions and news using ML and AI
+NBA team predictions, matchups, stats, and news using ML and AI
