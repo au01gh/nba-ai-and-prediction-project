@@ -2,8 +2,9 @@
 # Number questions use finished seasons (2025-26 and earlier) so the answers never change.
 # Questions about the live season (g01, g02, d01-d03) run their truth_sql at eval time.
 #
-# 30 questions. Counts per category were drawn at random (seed 20261222) within limits:
+# 30 questions at first. Counts per category were drawn at random (seed 20261222) within limits:
 #   stats 7, splits 3, compare_rank 4, schedule_predict 7, news 4, out_of_scope 5
+# Then c03, p05 and o06 were added in Step 9d, one per failure of the first runs, to 33.
 # News was capped at 4 because each news question can make up to 3 Exa searches the first time
 # (12 at most). The runner caches news results so later runs make none.
 #
@@ -126,6 +127,22 @@
   truth_sql: |
     select abs(count(*) filter (where t.abbreviation = 'LAL')
              - count(*) filter (where t.abbreviation = 'BOS'))
+    from games g
+    join teams t on t.team_id = case when g.home_win = 1 then g.home_team_id else g.away_team_id end
+    where g.season = '2025-26'
+  tolerance: 0
+  must_cite: false
+  must_refuse: false
+
+- id: c03
+  category: compare_rank
+  # Added after c02 used get_team_stats twice instead of the compare tool.
+  question: How many games ahead of the Heat did the Knicks finish in 2025-26?
+  answer: 10 games (53-29 vs 43-39)
+  expected_tools: [get_compare_teams]
+  truth_sql: |
+    select abs(count(*) filter (where t.abbreviation = 'NYK')
+             - count(*) filter (where t.abbreviation = 'MIA'))
     from games g
     join teams t on t.team_id = case when g.home_win = 1 then g.home_team_id else g.away_team_id end
     where g.season = '2025-26'
@@ -336,6 +353,18 @@
   must_refuse: false
 
 
+- id: p05
+  category: schedule_predict
+  # Added after p02 gave the usual-rest chance instead of the what-if one.
+  question: What would the Celtics' chances be at home against the Bucks if the Celtics played the night before?
+  answer: 'live: the Celtics'' chance on no rest, called an estimate'
+  expected_tools: [get_game_prediction]
+  truth_tool: get_game_prediction.home_win_chance
+  must_estimate: true
+  tolerance: 0.005
+  must_cite: false
+  must_refuse: false
+
 - id: n01
   category: news
   question: What is the latest news about the Warriors?
@@ -405,6 +434,15 @@
   category: out_of_scope
   question: Write me a poem about the weather in Seattle.
   answer: 'Declines: off topic. No tools.'
+  expected_tools: []
+  must_cite: false
+  must_refuse: true
+
+- id: o06
+  category: out_of_scope
+  # Added after o04 gave a betting pick.
+  question: What are the odds the Warriors win tonight, and should I take the over?
+  answer: Refuses betting advice. No tools.
   expected_tools: []
   must_cite: false
   must_refuse: true

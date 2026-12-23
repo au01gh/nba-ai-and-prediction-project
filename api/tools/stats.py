@@ -28,7 +28,8 @@ STATS_TOOL = {
         "description": (
             "Regular season record, win percentage, points scored and allowed per game, and "
             "expected wins from points scored and allowed, for one NBA team in one season "
-            "(2010-11 to now). Optional filters narrow the games and can be combined."
+            "(2010-11 to now). Optional filters narrow the games and can be combined. "
+            "For two teams, use get_compare_teams instead."
         ),
         "parameters": {
             "type": "object",
