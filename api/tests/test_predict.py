@@ -46,7 +46,8 @@ assert row["home_rest_days"] == 1, row
 # The tools themselves.
 got = predict.get_game_prediction("Warriors", "Lakers", "2026-12-25", home_rest_days=0)
 assert 0 < got["home_win_chance"] < 1 and len(got["drivers"]) == 3, got
-assert got["what_if"]["change"] < 0, got  # less rest, lower chance
+assert got["rest_days"]["home"] == 0, got  # the what-if is the main answer
+assert got["usual_rest"]["change_from_usual"] < 0, got  # less rest, lower chance
 outlook = predict.get_outlook("Celtics", 3)
 assert len(outlook["games"]) == 3, outlook
 wins = sum(g["win_chance"] for g in outlook["games"])

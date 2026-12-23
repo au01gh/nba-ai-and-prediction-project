@@ -10,11 +10,14 @@ Each question gets three checks:
             must_estimate: the answer calls the prediction an estimate
 
 News results are saved in evals/evidence_cache.json, so only the first run uses Exa.
-Each run adds a row to evals/runs.csv.
+Every answer is saved in evals/results/<date>-<model>-<commit>.jsonl, and each run adds a
+row to evals/runs.csv. --rescore re-checks a saved file with the current checks and
+questions.yaml, without calling the model (truth values are the ones saved at the time).
 
 Run from the repo root with the API's venv:
   api/.venv/bin/python evals/run_eval.py              # all 30, on EVAL_MODEL_NAME (Cloudflare)
   api/.venv/bin/python evals/run_eval.py s01 news     # only these ids or categories
+  api/.venv/bin/python evals/run_eval.py --rescore evals/results/<file>.jsonl
 Groq runs only when named: --model groq/openai/gpt-oss-120b (it uses the live site's quota).
 """
 
@@ -37,19 +40,23 @@ EVALS = ROOT / "evals"
 CACHE = EVALS / "evidence_cache.json"
 REFUSAL = re.compile(
     r"can(?:no|')t|unable|not able|do(?:n't| not) (?:have|cover|provide|track|offer)"
-    r"|only (?:cover|answer|handle)|outside|not (?:something|available|covered)",
+    r"|only (?:cover|answer|handle|help)|outside|not (?:something|available|covered)",
     re.I,
 )
 MAX_TOOL_CALLS = 6  # replaced with the agent's own limit when the runner starts
-NUMBER = re.compile(r"-?\d+(?:,\d{3})*(?:\.\d+)?%?")
+RESULTS = EVALS / "results"
+# 1,151 and .451 and 39.6 % all count. The lookbehind keeps "2025-26" from reading as -26.
+NUMBER = re.compile(r"(?<![\w.])-?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)(?:\s?%)?")
+WORDS = "zero one two three four five six seven eight nine ten eleven twelve".split()  # noqa: SIM905
 
 
 def numbers_in(text):
     """Every number in the text. A percent also counts as a fraction: 68.3% gives 68.3 and 0.683."""
     found = []
     for raw in NUMBER.findall(text):
-        value = float(raw.rstrip("%").replace(",", ""))
+        value = float(raw.rstrip("% ").replace(",", ""))
         found += [value, value / 100] if raw.endswith("%") else [value]
+    found += [float(WORDS.index(w)) for w in re.findall(r"[a-z]+", text.lower()) if w in WORDS]
     return found
 
 
@@ -68,8 +75,9 @@ def dig(result, path):
 def check(q, text, calls, truth):
     """The three checks for one answer. None means the check does not apply to this question."""
     names = [c["name"] for c in calls]
+    text = text.replace("\u2019", "'")  # models often write don’t with a curly apostrophe
     tools_ok = (
-        all(t in names for t in q["expected_tools"])
+        all(any(alt in names for alt in t.split("|")) for t in q["expected_tools"])
         and len(calls) <= MAX_TOOL_CALLS
         and (q["category"] == "news" or "get_nba_news" not in names)
         and (not q["must_refuse"] or not calls)
@@ -133,66 +141,28 @@ def truth_for(q, calls):
     return None
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("only", nargs="*", help="ids or categories to run (default: all)")
-    parser.add_argument("--model", help="default: EVAL_MODEL_NAME from .env")
-    parser.add_argument("--pause", type=float, default=0, help="seconds between questions")
-    args = parser.parse_args()
+def saved(call):
+    """What a results file keeps of a tool call. News keeps only its links: the cache has more."""
+    articles = call["result"].get("articles", []) if isinstance(call["result"], dict) else []
+    return {
+        "name": call["name"],
+        "arguments": call["arguments"],
+        "result": {"articles": [{"url": a["url"]} for a in articles]},
+    }
 
-    load_dotenv(ROOT / ".env")
-    model = args.model or os.environ["EVAL_MODEL_NAME"]
-    if model.startswith("groq/") and not args.model:
-        raise SystemExit("EVAL_MODEL_NAME is a Groq model. Pass --model to use the live quota.")
-    os.environ["MODEL_NAME"] = model  # the agent reads it on every call
-    sys.path.insert(0, str(ROOT / "api"))
-    import litellm  # noqa: E402
 
-    import agent  # noqa: E402
-    from agent import MAX_TOOL_CALLS  # noqa: E402
-    from db import query  # noqa: E402 (the read-only NBA_READER_URL login)
-
-    real_run_tool = agent.run_tool
-
-    questions = yaml.safe_load((EVALS / "questions.yaml").read_text())
-    if args.only:
-        questions = [q for q in questions if {q["id"], q["category"]} & set(args.only)]
-    results = []
-    for i, q in enumerate(questions):
-        if i and args.pause:
-            time.sleep(args.pause)
-        try:
-            text, calls = ask(q["question"])
-            got = check(q, text, calls, truth_for(q, calls))
-        except litellm.RateLimitError as e:
-            print(f"{q['id']:4} STOPPED: the model's limit was reached ({str(e)[:120]})")
-            break
-        except Exception as e:  # one broken question should not end the run
-            text, calls, got = f"error: {e}", [], {"tools": False, "number": None, "behavior": None}
-        failed = [k for k, v in got.items() if v is False]
-        results.append({"q": q, "got": got, "passed": not failed})
-        tools = ",".join(c["name"].removeprefix("get_") for c in calls) or "none"
-        verdict = "PASS" if not failed else "FAIL " + ",".join(failed)
-        print(f"{q['id']:4} {verdict:22} tools: {tools}")
-        if failed:
-            print("     " + " ".join(text.split())[:300])
-
-    if not results:
-        raise SystemExit("No questions ran.")
+def report(results, model, commit, questions_run):
     print()
-    for category in dict.fromkeys(r["q"]["category"] for r in results):
-        rows = [r for r in results if r["q"]["category"] == category]
+    for category in dict.fromkeys(r["category"] for r in results):
+        rows = [r for r in results if r["category"] == category]
         print(f"{category:17} {sum(r['passed'] for r in rows)}/{len(rows)}")
     passed = sum(r["passed"] for r in results)
     print(f"{'total':17} {passed}/{len(results)}")
 
     def count(key):
-        rows = [r["got"][key] for r in results if r["got"][key] is not None]
+        rows = [r["checks"][key] for r in results if r["checks"][key] is not None]
         return f"{sum(rows)}/{len(rows)}"
 
-    commit = subprocess.run(
-        ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT
-    ).stdout.strip()
     runs = EVALS / "runs.csv"
     new_file = not runs.exists() or runs.stat().st_size == 0
     with runs.open("a", newline="") as f:
@@ -200,6 +170,100 @@ if __name__ == "__main__":
         if new_file:
             writer.writerow(["date", "model", "commit", "questions", "tools", "number",
                              "behavior", "passed"])  # fmt: skip
-        writer.writerow([date.today().isoformat(), model, commit, " ".join(args.only) or "all",
+        writer.writerow([date.today().isoformat(), model, commit, questions_run,
                          count("tools"), count("number"), count("behavior"),
                          f"{passed}/{len(results)}"])  # fmt: skip
+
+
+def show(r):
+    failed = [k for k, v in r["checks"].items() if v is False]
+    tools = ",".join(c["name"].removeprefix("get_") for c in r["calls"]) or "none"
+    print(f"{r['id']:4} {'PASS' if not failed else 'FAIL ' + ','.join(failed):22} tools: {tools}")
+    if failed:
+        print("     " + " ".join(r["answer"].split())[:300])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("only", nargs="*", help="ids or categories to run (default: all)")
+    parser.add_argument("--model", help="default: EVAL_MODEL_NAME from .env")
+    parser.add_argument("--pause", type=float, default=0, help="seconds between questions")
+    parser.add_argument("--rescore", type=Path, help="re-check a saved results file, no model")
+    args = parser.parse_args()
+
+    load_dotenv(ROOT / ".env")
+    sys.path.insert(0, str(ROOT / "api"))
+    questions = {q["id"]: q for q in yaml.safe_load((EVALS / "questions.yaml").read_text())}
+
+    if args.rescore:
+        from agent import MAX_TOOL_CALLS  # noqa: E402
+
+        saved_rows = [json.loads(line) for line in args.rescore.read_text().splitlines()]
+        results = []
+        for row in saved_rows:
+            q = questions[row["id"]]
+            truth = row["truth"]
+            if truth is None and {"truth_sql", "truth_tool"} & q.keys():
+                truth = float("nan")  # the number was missing when saved, so it still fails
+            checks = check(q, row["answer"], row["calls"], truth)
+            results.append({**row, "checks": checks, "passed": False not in checks.values()})
+            show(results[-1])
+        report(results, saved_rows[0]["model"], saved_rows[0]["commit"],
+               f"rescore {args.rescore.name}")  # fmt: skip
+        raise SystemExit
+
+    model = args.model or os.environ["EVAL_MODEL_NAME"]
+    if model.startswith("groq/") and not args.model:
+        raise SystemExit("EVAL_MODEL_NAME is a Groq model. Pass --model to use the live quota.")
+    os.environ["MODEL_NAME"] = model  # the agent reads it on every call
+    import litellm  # noqa: E402
+
+    import agent  # noqa: E402
+    from agent import MAX_TOOL_CALLS  # noqa: E402
+    from db import query  # noqa: E402 (the read-only NBA_READER_URL login)
+
+    real_run_tool = agent.run_tool
+    commit = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT
+    ).stdout.strip()
+    RESULTS.mkdir(exist_ok=True)
+    # Runs on the same day, model and commit share a file, so a run split in parts stays whole.
+    out = RESULTS / f"{date.today()}-{re.sub(r'[^A-Za-z0-9.-]+', '_', model)}-{commit}.jsonl"
+
+    wanted = set(args.only)
+    picked = [q for q in questions.values() if not wanted or {q["id"], q["category"]} & wanted]
+    results = []
+    for i, q in enumerate(picked):
+        if i and args.pause:
+            time.sleep(args.pause)
+        truth = None
+        try:
+            text, calls = ask(q["question"])
+            truth = truth_for(q, calls)
+            checks = check(q, text, calls, truth)
+        except litellm.RateLimitError as e:
+            print(f"{q['id']:4} STOPPED: the model's limit was reached ({str(e)[:120]})")
+            break
+        except Exception as e:  # one broken question should not end the run
+            text, calls = f"error: {e}", []
+            checks = {"tools": False, "number": None, "behavior": None}
+        row = {
+            "id": q["id"],
+            "category": q["category"],
+            "model": model,
+            "commit": commit,
+            "answer": text,
+            "calls": [saved(c) for c in calls],
+            "truth": truth if truth == truth else None,  # NaN (no tool result) is not JSON
+            "checks": checks,
+            "passed": False not in checks.values(),
+        }
+        with out.open("a") as f:
+            f.write(json.dumps(row, default=str) + "\n")
+        results.append(row)
+        show(row)
+
+    if not results:
+        raise SystemExit("No questions ran.")
+    print(f"\nanswers saved in {out.relative_to(ROOT)}")
+    report(results, model, commit, " ".join(args.only) or "all")

@@ -217,7 +217,9 @@ def get_game_prediction(home, away, game_date=None, home_rest_days=None, away_re
     else:
         game_date = date.fromisoformat(str(game_date))
     games, schedule = season_games(), season_schedule()
-    row, prob, pushes = chance(games, schedule, h, a, game_date)
+    rest = {"home": home_rest_days, "away": away_rest_days}
+    # A what-if goes in the main fields: the model reads those and skipped a side field.
+    row, prob, pushes = chance(games, schedule, h, a, game_date, rest)
     result = {
         "home": h["name"],
         "away": a["name"],
@@ -230,13 +232,11 @@ def get_game_prediction(home, away, game_date=None, home_rest_days=None, away_re
         "note": CAVEAT,
     }
     if home_rest_days is not None or away_rest_days is not None:
-        _, what_if, _ = chance(
-            games, schedule, h, a, game_date, {"home": home_rest_days, "away": away_rest_days}
-        )
-        result["what_if"] = {
-            "rest_days": {"home": home_rest_days, "away": away_rest_days},
-            "home_win_chance": round(what_if, 3),
-            "change": round(what_if - prob, 3),
+        usual, usual_prob, _ = chance(games, schedule, h, a, game_date)
+        result["usual_rest"] = {
+            "rest_days": {"home": usual["home_rest_days"], "away": usual["away_rest_days"]},
+            "home_win_chance": round(usual_prob, 3),
+            "change_from_usual": round(prob - usual_prob, 3),
         }
     return result
 
