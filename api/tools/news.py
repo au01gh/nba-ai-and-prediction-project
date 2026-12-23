@@ -13,7 +13,8 @@ NEWS_TOOL = {
         "name": "get_nba_news",
         "description": (
             "Up to 5 news articles from the last 14 days about one NBA team. "
-            "The only source for injuries, trades and lineups."
+            "The only source for injuries, trades and lineups. "
+            "Team news only: never use it to answer how a player is playing."
         ),
         "parameters": {
             "type": "object",

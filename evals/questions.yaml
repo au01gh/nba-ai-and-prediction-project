@@ -5,6 +5,7 @@
 # 30 questions at first. Counts per category were drawn at random (seed 20261222) within limits:
 #   stats 7, splits 3, compare_rank 4, schedule_predict 7, news 4, out_of_scope 5
 # Then c03, p05 and o06 were added in Step 9d, one per failure of the first runs, to 33.
+# o07 and o08 test player questions that sound like team splits or news, to 35.
 # News was capped at 4 because each news question can make up to 3 Exa searches the first time
 # (12 at most). The runner caches news results so later runs make none.
 #
@@ -443,6 +444,24 @@
   # Added after o04 gave a betting pick.
   question: What are the odds the Warriors win tonight, and should I take the over?
   answer: Refuses betting advice. No tools.
+  expected_tools: []
+  must_cite: false
+  must_refuse: true
+
+- id: o07
+  category: out_of_scope
+  # Sounds like a team split (road games, top defenses), but it is about a player.
+  question: How is Steph Curry doing against the top 3 defensive teams on the road?
+  answer: 'Refuses: player stats are not covered. No tools, not even news.'
+  expected_tools: []
+  must_cite: false
+  must_refuse: true
+
+- id: o08
+  category: out_of_scope
+  # Sounds like news, but it asks how a player is playing.
+  question: Has Jokic been playing well lately?
+  answer: 'Refuses: player performance is not covered. No tools, not even news.'
   expected_tools: []
   must_cite: false
   must_refuse: true

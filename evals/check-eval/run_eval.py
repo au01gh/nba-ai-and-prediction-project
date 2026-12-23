@@ -15,7 +15,7 @@ a row to evals/check-eval/runs.csv. --rescore re-checks a saved file with the cu
 questions.yaml, without calling the model (truth values are the ones saved at the time).
 
 Run from the repo root with the API's venv:
-  api/.venv/bin/python evals/check-eval/run_eval.py           # all 33, on EVAL_MODEL_NAME
+  api/.venv/bin/python evals/check-eval/run_eval.py           # all 35, on EVAL_MODEL_NAME
   api/.venv/bin/python evals/check-eval/run_eval.py s01 news  # only these ids or categories
   api/.venv/bin/python evals/check-eval/run_eval.py --rescore evals/check-eval/results/<file>.jsonl
 Groq runs only when named: --model groq/openai/gpt-oss-120b (it uses the live site's quota).

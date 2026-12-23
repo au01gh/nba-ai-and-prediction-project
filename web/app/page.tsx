@@ -218,7 +218,7 @@ export default function Home() {
             <p>
               {locked
                 ? "Daily limit reached. Back online tomorrow."
-                : "Ask about teams, matchups, predictions or the latest news."}
+                : "Team questions only: matchups, stats, predictions and news. Player questions are not covered."}
             </p>
             <div className="cb-chips">
               {SUGGESTIONS.map((s) => (
@@ -325,7 +325,7 @@ export default function Home() {
             className="cb-input"
             rows={1}
             aria-label="Message"
-            placeholder={locked ? "Back online tomorrow" : "Ask anything"}
+            placeholder={locked ? "Back online tomorrow" : "Ask about a team"}
             maxLength={MAX_CHARS}
             disabled={locked}
             value={input}
