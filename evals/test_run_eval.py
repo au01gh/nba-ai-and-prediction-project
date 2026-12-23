@@ -1,0 +1,50 @@
+"""Checks the runner's scoring on made-up answers. No model, database or Exa calls.
+Run from the repo root with: api/.venv/bin/python evals/test_run_eval.py
+"""
+
+import math
+
+from run_eval import check, dig, number_ok, numbers_in
+
+# A percent counts as a fraction too, and commas in thousands are read.
+assert [round(n, 6) for n in numbers_in("68.3% and 1,151 games")] == [68.3, 0.683, 1151]
+assert number_ok("They won 45.1% of their games", 0.451, 0.002)
+assert not number_ok("They won 44% of their games", 0.451, 0.002)
+assert number_ok("A 64-18 record", 64, 0)
+assert not number_ok("no numbers here", 3, 0)
+assert not number_ok("57.1%", math.nan, 0.001)  # a missing tool result never passes
+
+assert dig({"what_if": {"home_win_chance": 0.45}}, "what_if.home_win_chance") == 0.45
+assert dig({"chance_of_winning_at_least": {"3": 0.4}}, "chance_of_winning_at_least.3") == 0.4
+assert dig({"what_if": None}, "what_if.home_win_chance") is None
+
+stats = {"category": "stats", "expected_tools": ["get_team_stats"], "must_cite": False,
+         "must_refuse": False, "tolerance": 0.1}  # fmt: skip
+call = {"name": "get_team_stats", "arguments": "{}", "result": {}}
+news_call = {"name": "get_nba_news", "arguments": "{}", "result": {"articles": []}}
+assert check(stats, "114.9 points", [call], 114.9) == {
+    "tools": True, "number": True, "behavior": None}  # fmt: skip
+assert check(stats, "114.9 points", [], 114.9)["tools"] is False  # tool not called
+assert check(stats, "114.9 points", [call, news_call], 114.9)["tools"] is False  # news used
+assert check(stats, "114.9 points", [call] * 7, 114.9)["tools"] is False  # over the limit
+
+url = "https://example.com/a_(b)"
+news = {"category": "news", "expected_tools": ["get_nba_news"], "must_cite": True,
+        "must_refuse": False}  # fmt: skip
+found = {**news_call, "result": {"articles": [{"url": url}]}}
+assert check(news, "See [1](https://example.com/a_%28b%29)", [found], None)["behavior"] is True
+assert check(news, "Some news, no link", [found], None)["behavior"] is False
+
+refuse = {"category": "out_of_scope", "expected_tools": [], "must_cite": False,
+          "must_refuse": True}  # fmt: skip
+assert check(refuse, "I can't help with player stats.", [], None) == {
+    "tools": True, "number": None, "behavior": True}  # fmt: skip
+assert check(refuse, "He shot 50%.", [], None)["behavior"] is False  # no refusal said
+assert check(refuse, "I can't, but here is news.", [news_call], None)["tools"] is False
+
+predict = {"category": "schedule_predict", "expected_tools": ["get_game_prediction"],
+           "must_cite": False, "must_refuse": False, "must_estimate": True}  # fmt: skip
+pcall = {"name": "get_game_prediction", "arguments": "{}", "result": {}}
+assert check(predict, "My estimate: 57.1% for Boston", [pcall], 0.571)["behavior"] is True
+assert check(predict, "Boston wins, 57.1%", [pcall], 0.571)["behavior"] is False
+print("ok")
