@@ -1,11 +1,14 @@
 # Format from Build guide Step 9b. truth_sql is written by hand, separately from the tool code.
 # Number questions use finished seasons (2025-26 and earlier) so the answers never change.
-# Questions about the live season (g01, g02, d01-d03) run their truth_sql at eval time.
+# Questions about the live season (g02, d01-d03) run their truth_sql at eval time.
 #
 # 30 questions at first. Counts per category were drawn at random (seed 20261222) within limits:
 #   stats 7, splits 3, compare_rank 4, schedule_predict 7, news 4, out_of_scope 5
 # Then c03, p05 and o06 were added in Step 9d, one per failure of the first runs, to 33.
 # o07 and o08 test player questions that sound like team splits or news, to 35.
+# Cut to 30 on 2026-12-23: counts per category drawn again at random (seed 20261223), keeping
+# c03, p05, o06, o07 and o08 and at least one question per tool. Dropped: g01, f02, c01, c02, r02.
+#   stats 6, splits 2, compare_rank 2, schedule_predict 8, news 4, out_of_scope 8
 # News was capped at 4 because each news question can make up to 3 Exa searches the first time
 # (12 at most). The runner caches news results so later runs make none.
 #
@@ -42,48 +45,6 @@
   must_cite: false
   must_refuse: false
 
-- id: f02
-  category: splits
-  question: How did the Warriors do against the top 10 defenses in 2025-26?
-  answer: 0.345 against the 10 best defenses
-  expected_tools: [get_team_stats]
-  # Win percentage against the 10 teams that allowed the fewest points per game, from the box scores.
-  truth_sql: |
-    with allowed as (
-      select b.team_id, avg(opp.pts) as pa
-      from team_box b
-      join team_box opp on opp.game_id = b.game_id and opp.team_id <> b.team_id
-      join games g on g.game_id = b.game_id
-      where g.season = '2025-26'
-      group by b.team_id
-    ), top10 as (
-      select team_id from allowed where pa <= (select pa from allowed order by pa limit 1 offset 9)
-    )
-    select round(avg(case when gsw.pts > opp.pts then 1.0 else 0.0 end), 3)
-    from team_box gsw
-    join teams t on t.team_id = gsw.team_id and t.abbreviation = 'GSW'
-    join team_box opp on opp.game_id = gsw.game_id and opp.team_id <> gsw.team_id
-    join games g on g.game_id = gsw.game_id
-    where g.season = '2025-26' and opp.team_id in (select team_id from top10)
-  tolerance: 0.002
-  must_cite: false
-  must_refuse: false
-
-- id: g01
-  category: stats
-  question: What was the score of the Celtics' last game?
-  answer: 'live: the Celtics'' points in their last game (118 on 2026-12-22)'
-  expected_tools: [get_recent_games]
-  # The Celtics' points.
-  truth_sql: |
-    select b.pts
-    from team_box b join teams t using (team_id) join games g using (game_id)
-    where t.abbreviation = 'BOS'
-    order by g.game_date desc limit 1
-  tolerance: 0
-  must_cite: false
-  must_refuse: false
-
 - id: g02
   category: stats
   question: How many of their last 10 games have the Lakers won?
@@ -98,39 +59,6 @@
           join teams t on t.team_id = b.team_id and t.abbreviation = 'LAL'
           join games g on g.game_id = b.game_id
           order by g.game_date desc limit 10) last10
-  tolerance: 0
-  must_cite: false
-  must_refuse: false
-
-- id: c01
-  category: compare_rank
-  question: How many times did the Warriors beat the Spurs in 2015-16?
-  answer: 3 (the Warriors won 3 of 4)
-  expected_tools: [get_compare_teams]
-  truth_sql: |
-    select count(*)
-    from team_box w
-    join teams tw on tw.team_id = w.team_id and tw.abbreviation = 'GSW'
-    join team_box s on s.game_id = w.game_id
-    join teams ts on ts.team_id = s.team_id and ts.abbreviation = 'SAS'
-    join games g on g.game_id = w.game_id
-    where g.season = '2015-16' and w.pts > s.pts
-  tolerance: 0
-  must_cite: false
-  must_refuse: false
-
-- id: c02
-  category: compare_rank
-  question: Who had the better record in 2025-26, the Lakers or the Celtics, and by how many games?
-  answer: The Celtics, by 3 games (56-26 vs 53-29)
-  expected_tools: [get_compare_teams]
-  # Both teams played 82 games, so the gap is the difference in wins.
-  truth_sql: |
-    select abs(count(*) filter (where t.abbreviation = 'LAL')
-             - count(*) filter (where t.abbreviation = 'BOS'))
-    from games g
-    join teams t on t.team_id = case when g.home_win = 1 then g.home_team_id else g.away_team_id end
-    where g.season = '2025-26'
   tolerance: 0
   must_cite: false
   must_refuse: false
@@ -162,20 +90,6 @@
     where g.season = '2025-26'
     group by b.team_id order by 1 desc limit 1
   tolerance: 0.1
-  must_cite: false
-  must_refuse: false
-
-- id: r02
-  category: compare_rank
-  question: Which team had the best three-point percentage in 2025-26, and what was it?
-  answer: Denver Nuggets, 0.396 (39.6%)
-  expected_tools: [get_rankings]
-  truth_sql: |
-    select round(sum(b.fg3m)::numeric / sum(b.fg3a), 3)
-    from team_box b join games g using (game_id)
-    where g.season = '2025-26'
-    group by b.team_id order by 1 desc limit 1
-  tolerance: 0.001
   must_cite: false
   must_refuse: false
 

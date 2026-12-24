@@ -64,7 +64,7 @@ def ask(criterion):
             return key.strip().lower()
 
 
-def report(graded, results_file, record):
+def report(graded, results_file, record, grader="by hand"):
     print()
     rows = [(g["category"], score(g["grades"])) for g in graded]
     categories = {}
@@ -92,7 +92,7 @@ def report(graded, results_file, record):
         if new_file:
             writer.writerow(["date", "results", "grader", "questions", "score"])
         writer.writerow(
-            [date.today().isoformat(), results_file.name, "by hand", len(rows), f"{overall:.3f}"]
+            [date.today().isoformat(), results_file.name, grader, len(rows), f"{overall:.3f}"]
         )
 
 

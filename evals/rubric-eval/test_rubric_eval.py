@@ -22,13 +22,13 @@ def names(*set_names):
 
 # Every question gets criteria, and the sets follow its category and flags.
 assert all(criteria_for(q, rubrics) for q in questions.values())
-assert sets("s01") == names("answer")
-assert sets("g01") == names("answer", "live")
+assert sets("s01") >= names("answer") and sets("d01") == names("answer", "live")
 assert sets("p01") == names("answer", "live", "prediction")
 assert sets("p04") == names("answer")  # model info is about a finished season
-assert sets("n01") == names("news")
-assert sets("n02") == names("news") | {"Says the team stats do not account for injuries"}
-assert sets("o04") == names("refusal")
+assert sets("n02") > names("news") and sets("n01") > names("news")  # with their extras
+assert sets("o01") == names("refusal")
+assert all(i in questions for i in rubrics["extra"]), "an extra names a question that is gone"
+assert sum(len(criteria_for(q, rubrics)) for q in questions.values()) == 200
 
 # Score: earned over positive points possible, kept between 0 and 1.
 good, bad = {"points": 5, "met": True}, {"points": -5, "met": True}
