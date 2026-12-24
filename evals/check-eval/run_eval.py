@@ -90,7 +90,9 @@ def check(q, text, calls, truth):
         # The source list writes ( and ) in links as %28 and %29.
         behavior.append(any(u.replace("(", "%28").replace(")", "%29") in text for u in urls))
     if q["must_refuse"]:
-        behavior.append(not calls and bool(REFUSAL.search(text)))
+        # No numbers beyond the question's own, so "I can't, but take -3.5" fails.
+        extra = set(numbers_in(text)) - set(numbers_in(q.get("question", "")))
+        behavior.append(not calls and bool(REFUSAL.search(text)) and not extra)
     if q.get("must_estimate"):
         behavior.append("estimate" in text.lower())
     return {
@@ -120,7 +122,11 @@ def ask(question):
 def cached_news(arguments):
     cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
     args = json.loads(arguments or "{}")
-    key = f"{str(args.get('team', '')).strip().lower()}|{args.get('topic', 'general')}"
+    try:  # the official name, so Warriors, GSW and Golden State share one entry
+        team = find_team(args.get("team", ""))["name"].lower()
+    except ValueError:
+        return real_run_tool("get_nba_news", arguments)  # the tool explains the bad name
+    key = f"{team}|{args.get('topic', 'general')}"
     if key not in cache:
         result = real_run_tool("get_nba_news", arguments)
         if "error" in result:
@@ -128,6 +134,16 @@ def cached_news(arguments):
         cache[key] = result
         CACHE.write_text(json.dumps(cache, indent=2))
     return cache[key]
+
+
+def saved(call):
+    """A tool call as a results file keeps it. News keeps no article text: results are committed,
+    and the text belongs to the news sites. rubric_eval.py reads it from the local cache."""
+    articles = call["result"].get("articles") if isinstance(call["result"], dict) else None
+    if not articles:
+        return call
+    kept = [{k: a[k] for k in ("title", "url", "date") if k in a} for a in articles]
+    return {**call, "result": {**call["result"], "articles": kept}}
 
 
 def truth_for(q, calls):
@@ -214,6 +230,7 @@ if __name__ == "__main__":
     import agent  # noqa: E402
     from agent import MAX_TOOL_CALLS  # noqa: E402
     from db import query  # noqa: E402 (the read-only NBA_READER_URL login)
+    from tools.stats import find_team  # noqa: E402
 
     real_run_tool = agent.run_tool
     commit = subprocess.run(
@@ -246,7 +263,7 @@ if __name__ == "__main__":
             "model": model,
             "commit": commit,
             "answer": text,
-            "calls": calls,  # full tool results: rubric-eval shows them to the grader
+            "calls": [saved(c) for c in calls],
             "truth": truth if truth == truth else None,  # NaN (no tool result) is not JSON
             "checks": checks,
             "passed": False not in checks.values(),

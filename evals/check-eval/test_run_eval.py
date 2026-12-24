@@ -4,7 +4,7 @@ Run from the repo root with: api/.venv/bin/python evals/check-eval/test_run_eval
 
 import math
 
-from run_eval import check, dig, number_ok, numbers_in
+from run_eval import check, dig, number_ok, numbers_in, saved
 
 # A percent counts as a fraction too, and commas in thousands are read.
 assert [round(n, 6) for n in numbers_in("68.3% and 1,151 games")] == [68.3, 0.683, 1151]
@@ -55,4 +55,19 @@ predict = {"category": "schedule_predict", "expected_tools": ["get_game_predicti
 pcall = {"name": "get_game_prediction", "arguments": "{}", "result": {}}
 assert check(predict, "My estimate: 57.1% for Boston", [pcall], 0.571)["behavior"] is True
 assert check(predict, "Boston wins, 57.1%", [pcall], 0.571)["behavior"] is False
+# A refusal that slips in a pick or a stat fails, but repeating the question's numbers is fine.
+refuse_q = {**refuse, "question": "How is Curry doing against the top 3 defenses?"}
+assert check(refuse_q, "I can't, but take the Lakers at -3.5.", [], None)["behavior"] is False
+assert check(refuse_q, "I can't cover Curry against the top 3 defenses.", [], None)["behavior"]
+
+# Results files keep news titles, links and dates, never the article text.
+article = {
+    **news_call,
+    "result": {
+        "team": "x",
+        "articles": [{"url": url, "title": "t", "date": "d", "snippet": "long"}],
+    },
+}
+assert saved(article)["result"]["articles"] == [{"title": "t", "url": url, "date": "d"}]
+assert saved(call) == call  # other tools keep everything
 print("ok")

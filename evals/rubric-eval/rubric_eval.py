@@ -48,13 +48,25 @@ def score(grades):
     return min(max(earned / possible, 0), 1) if possible else None
 
 
-def show(row, q):
+def snippets():
+    """Article text by link, from check-eval's local news cache: results files keep none."""
+    cache = EVALS / "check-eval" / "evidence_cache.json"
+    found = json.loads(cache.read_text()) if cache.exists() else {}
+    return {a["url"]: a.get("snippet", "") for r in found.values() for a in r.get("articles", [])}
+
+
+def show(row, q, text):
     print("\n" + "=" * 80)
     print(f"{row['id']} ({row['category']})  {q['question']}")
     print(f"Expected: {q.get('answer', '')}   checked value: {row.get('truth')}")
     for c in row["calls"]:
         print(f"\n-- tool {c['name']} {c['arguments']}")
-        print(json.dumps(c["result"], default=str)[:1500])
+        articles = c["result"].get("articles") if isinstance(c["result"], dict) else None
+        if not articles:
+            print(json.dumps(c["result"], default=str)[:1500])
+        for i, a in enumerate(articles or [], 1):
+            body = text.get(a["url"], "(not in the local news cache)")
+            print(f"[{i}] {a.get('date', '')} {a.get('title', '')}\n    {' '.join(body.split())}")
     print("\n-- answer\n" + (row["answer"].strip() or "(empty)"))
     print()
 
@@ -111,12 +123,13 @@ if __name__ == "__main__":
     done = {g["id"] for g in graded}
 
     rows = [json.loads(line) for line in args.results.read_text().splitlines()]
+    text = snippets()
     new = False
     for row in rows:
         if row["id"] in done:
             continue
         q = questions[row["id"]]
-        show(row, q)
+        show(row, q, text)
         grades = []
         for c in criteria_for(q, rubrics):
             key = ask(c)
