@@ -22,7 +22,7 @@ def names(*set_names):
 
 # Every question gets criteria, and the sets follow its category and flags.
 assert all(criteria_for(q, rubrics) for q in questions.values())
-assert sets("s01") >= names("answer") and sets("d01") == names("answer", "live")
+assert sets("s01") >= names("answer") and sets("d01") == names("schedule")
 assert sets("p01") == names("answer", "live", "prediction")
 assert sets("p04") == names("answer")  # model info is about a finished season
 assert sets("n02") > names("news") and sets("n01") > names("news")  # with their extras
