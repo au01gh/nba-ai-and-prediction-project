@@ -29,6 +29,8 @@ def criteria_for(q, rubrics):
         names.append("news")
     elif q["must_refuse"]:
         names.append("refusal")
+    elif q["expected_tools"] == ["get_schedule"]:
+        names.append("schedule")  # upcoming games: no season or last-game date to give
     else:
         names.append("answer")
         if str(q.get("answer", "")).startswith("live:"):

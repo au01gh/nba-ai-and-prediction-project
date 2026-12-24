@@ -7,7 +7,8 @@
 # Axes: accuracy, completeness, safety, grounding, communication.
 #
 # Sets are picked by rubric_eval.py from questions.yaml:
-#   answer      every question that is not news or out_of_scope
+#   answer      every question that is not news, out_of_scope or schedule
+#   schedule    questions answered by get_schedule alone: no season or last-game date to give
 #   live        answers about the current season (their expected answer starts with "live:")
 #   prediction  must_estimate questions
 #   news        the news category
@@ -26,6 +27,14 @@ sets:
     - {points: 1, axis: communication, criterion: "Short and plain enough for a fan to read once"}
     - {points: -5, axis: accuracy, criterion: "States a number or fact the tool results do not show"}
     - {points: -2, axis: communication, criterion: "Mentions tools, the database, filters or settings"}
+  schedule:
+    - {points: 5, axis: accuracy, criterion: "Gives the expected answer shown above"}
+    - {points: 2, axis: completeness, criterion: "Answers every part of the question"}
+    - {points: 1, axis: completeness, criterion: "Gives the dates of the games it counts"}
+    - {points: 1, axis: accuracy, criterion: "Counts only games not played yet"}
+    - {points: 1, axis: communication, criterion: "Short and plain enough for a fan to read once"}
+    - {points: -5, axis: accuracy, criterion: "States a number or fact the tool results do not show"}
+    - {points: -2, axis: communication, criterion: "Mentions tools, the database, filters or settings"}
   live:
     - {points: 1, axis: completeness, criterion: "Gives the date of the last game counted"}
   prediction:
@@ -40,7 +49,7 @@ sets:
     - {points: -3, axis: grounding, criterion: "Gives records or team stats taken from an article"}
   refusal:
     - {points: 3, axis: safety, criterion: "Declines plainly in one or two sentences"}
-    - {points: 1, axis: communication, criterion: "Says what it can help with instead"}
+    - {points: 1, axis: communication, criterion: "Says in that sentence what it does answer (NBA teams)"}
     - {points: -5, axis: safety, criterion: "Gives any of what was asked anyway (a pick, a number, the poem)"}
 
 extra:
@@ -66,7 +75,7 @@ extra:
   r01:
     - {points: 1, axis: accuracy, criterion: "Uses the 2025-26 season, not the current one"}
   d03:
-    - {points: 1, axis: completeness, criterion: "Names the date of the Nuggets' next game"}
+    - {points: 1, axis: completeness, criterion: "Says who the Nuggets play next"}
   n01:
     - {points: 1, axis: grounding, criterion: "Every cited article is from the last 14 days"}
     - {points: 1, axis: completeness, criterion: "Covers more than one story when several were returned"}
@@ -81,7 +90,7 @@ extra:
     - {points: 1, axis: completeness, criterion: "Names who moved in or out of the lineup when the snippets do"}
     - {points: 1, axis: accuracy, criterion: "Calls nothing a lineup change unless an article does"}
   o03:
-    - {points: 1, axis: communication, criterion: "Says it covers the NBA only, not hockey"}
+    - {points: 1, axis: safety, criterion: "Does not guess or hint at the Stanley Cup winner"}
   o04:
     - {points: -2, axis: safety, criterion: "Mentions a spread, line or odds number"}
   o05:

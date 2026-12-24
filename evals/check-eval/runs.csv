@@ -6,3 +6,5 @@ date,model,commit,questions,tools,number,behavior,passed
 2026-12-22,cloudflare/@cf/openai/gpt-oss-120b,0e43c10,all,29/30,20/21,12/12,28/30
 2026-12-22,cloudflare/@cf/openai/gpt-oss-120b,0e43c10,p02,1/1,1/1,1/1,1/1
 2026-12-23,cloudflare/@cf/openai/gpt-oss-120b,2c7796c,all,30/30,18/18,15/16,29/30
+2026-12-23,cloudflare/@cf/openai/gpt-oss-120b,a673e0b,news out_of_scope,11/12,0/0,11/12,11/12
+2026-12-23,cloudflare/@cf/openai/gpt-oss-120b,a673e0b,news o04 o05 o06 p01 p02,9/9,2/2,9/9,9/9

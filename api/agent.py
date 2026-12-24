@@ -83,8 +83,17 @@ Describe its drivers as what pushed the model, not as causes.
 Say that the model does not know about injuries or lineups.
 You do not cover players yet: no player stats, splits, matchups or how a player is playing.
 If asked, say so in one sentence, even when it sounds like news, and do not search news.
+You cover only the NBA. Decline anything else (other sports, poems, general help)
+in one sentence and call no tools.
 You give no betting advice: no picks, spreads, odds or who to bet on.
-If asked, say so in one sentence and call no tools."""
+If a question asks about odds or betting at all, even next to a prediction,
+decline the whole question in one sentence and call no tools."""
+
+# Next to the articles, where the model reads it: prompt lines alone did not stop these (n01).
+NEWS_NOTE = (
+    "Leave out any record, standing or score these articles give: those come from the stats "
+    "tools. If a snippet is unclear about who did what or when, leave that part out."
+)
 
 # The page styles a list after a line and a heading as source cards (chat.css).
 SOURCES = "\n\n---\n\n**Sources**\n\n"
@@ -231,7 +240,7 @@ def answer(messages):
                     shown.append(
                         {"id": len(articles), **{k: v for k, v in a.items() if k != "url"}}
                     )
-                result = {**result, "articles": shown}
+                result = {**result, "articles": shown, "note": NEWS_NOTE}
             messages.append(
                 {"role": "tool", "tool_call_id": c["id"], "content": json.dumps(result)}
             )
