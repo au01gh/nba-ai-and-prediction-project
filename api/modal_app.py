@@ -24,8 +24,6 @@ with image.imports():
 @app.function(
     secrets=[
         modal.Secret.from_name("secrets"),
-        # CLOUDFLARE_API_KEY and CLOUDFLARE_ACCOUNT_ID, for the fallback model below.
-        modal.Secret.from_name("cloudflare"),
         # Public values, so they live here and not in the secret.
         modal.Secret.from_dict(
             {
