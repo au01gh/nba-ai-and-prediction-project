@@ -31,7 +31,7 @@ for origin, allowed in ((site, site), ("https://evil.example", None)):
 main.answer = lambda messages: iter(["Hel", "lo"])
 # No token, or one Supabase rejects, never reaches the model.
 assert client.post("/chat", json=question).status_code == 401
-os.environ.update(SUPABASE_URL="https://auth.example", SUPABASE_ANON_KEY="key")
+os.environ.update(SUPABASE_URL="https://auth.example", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="key")
 supabase_says = {"status": 401}
 main.httpx.get = lambda url, headers, timeout: httpx.Response(
     supabase_says["status"], json={"id": "user-1"}, request=httpx.Request("GET", url)

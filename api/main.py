@@ -50,7 +50,10 @@ def signed_in(authorization: Annotated[str | None, Header()] = None) -> str:
     try:
         res = httpx.get(
             f"{os.environ['SUPABASE_URL']}/auth/v1/user",
-            headers={"Authorization": authorization, "apikey": os.environ["SUPABASE_ANON_KEY"]},
+            headers={
+                "Authorization": authorization,
+                "apikey": os.environ["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"],
+            },
             timeout=5,
         )
     except httpx.HTTPError:

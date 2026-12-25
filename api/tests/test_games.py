@@ -1,7 +1,7 @@
 """Checks recent games, schedule, rankings, clutch and head to head.
 
 Rankings were read from basketball-reference and clutch records from published NBA.com
-numbers on 2026-12-20. Needs NBA_READER_URL. Run from api/ with: python -m tests.test_games
+numbers on 2026-12-20. Needs NBA_READ_DATABASE_URL. Run from api/ with: python -m tests.test_games
 """
 
 from datetime import date, timedelta

@@ -2,7 +2,7 @@
 
 Training and the API both call build_features, so the math is written only once. It uses no
 extra libraries, which keeps the API small.
-Run with: python data/features.py (needs DATABASE_URL). It splits the rows by season into
+Run with: python data/features.py (needs NBA_WRITE_DATABASE_URL). It splits the rows by season into
 data/out/features. Add --upload to push them to the private Hugging Face dataset (needs HF_TOKEN).
 """
 
@@ -70,7 +70,7 @@ if __name__ == "__main__":
     from trim_raw import OUT, upload
 
     load_dotenv()
-    with psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row) as conn:
+    with psycopg.connect(os.environ["NBA_WRITE_DATABASE_URL"], row_factory=dict_row) as conn:
         games = conn.execute("select * from games").fetchall()
     df = pd.DataFrame(build_features(games))
     assert not df.isna().any().any()

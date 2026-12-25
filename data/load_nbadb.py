@@ -1,6 +1,6 @@
 """Load teams, games and team_box from the private Hugging Face dataset into Postgres.
 
-Safe to rerun: existing rows are updated. Needs HF_TOKEN and DATABASE_URL, and the
+Safe to rerun: existing rows are updated. Needs HF_TOKEN and NBA_WRITE_DATABASE_URL, and the
 tables from infra/migrations/001_core.sql.
 Run with: python data/load_nbadb.py
 """
@@ -46,7 +46,7 @@ def upsert(cur, table, keys, df):
 if __name__ == "__main__":
     load_dotenv()
     # One transaction, so a failure leaves the old data in place.
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conn, conn.cursor() as cur:
+    with psycopg.connect(os.environ["NBA_WRITE_DATABASE_URL"]) as conn, conn.cursor() as cur:
         for table, keys in TABLES.items():
             path = hf_hub_download(
                 REPO, f"{table}.parquet", repo_type="dataset", token=os.environ["HF_TOKEN"]

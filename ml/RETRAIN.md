@@ -1,7 +1,7 @@
 # Retrain the win model
 
 Do this once a year, on July 1, when the season (playoffs included) is over. Run every command
-from the repo root with the repo `.venv`. `.env` needs `DATABASE_URL` and `HF_TOKEN`.
+from the repo root with the repo `.venv`. `.env` needs `NBA_WRITE_DATABASE_URL` and `HF_TOKEN`.
 
 1. **Check the data is current.** The daily GitHub Action keeps Postgres up to date. Make sure
    its last run passed (Actions tab). If not, run it by hand first.

@@ -1,6 +1,6 @@
 -- One row per question, counted for the daily caps in api/limits.yaml (Step 8c).
 -- The API's read-only login may add and remove rows here, and nowhere else.
--- Run as nba_writer (DATABASE_URL).
+-- Run as nba_writer (NBA_WRITE_DATABASE_URL).
 create table question_log (
   id bigint generated always as identity primary key,
   user_id uuid not null,

@@ -1,6 +1,6 @@
 """Checks the daily caps against the real question_log table, with a made-up user.
 
-Needs NBA_READER_URL. Run from api/ with: python -m tests.test_limits
+Needs NBA_READ_DATABASE_URL. Run from api/ with: python -m tests.test_limits
 """
 
 import uuid
