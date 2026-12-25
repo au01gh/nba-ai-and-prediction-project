@@ -151,6 +151,7 @@ def limited(text):
 
 
 agent.time.sleep = lambda seconds: None
+agent.os.environ.pop("FALLBACK_MODEL_NAME", None)
 for text, retried in (
     ("Rate limit on tokens per minute (TPM). Please try again in 7.5s.", True),
     ("Rate limit on requests per day (RPD). Please try again in 1m2.3s.", False),
@@ -162,5 +163,24 @@ for text, retried in (
     except agent.litellm.RateLimitError:
         assert not retried, text
     assert len(tries) == (2 if retried else 1), text
+
+# With a fallback model, a daily limit, or a per-minute limit that outlasts the retry, uses it.
+agent.os.environ["FALLBACK_MODEL_NAME"] = "cloudflare/backup"
+for text, groq_tries in (
+    ("Rate limit on requests per day (RPD). Please try again in 1m2.3s.", 1),
+    ("Rate limit on tokens per minute (TPM). Please try again in 7.5s.", 2),
+):
+    models = []
+
+    def groq_out(models=models, text=text, **kwargs):
+        models.append(kwargs["model"])
+        if kwargs["model"] != "cloudflare/backup":
+            raise agent.litellm.RateLimitError(text, "groq", "x")
+        return iter([chunk("ok")])
+
+    agent.litellm.completion = groq_out
+    assert "".join(agent.answer([{"role": "user", "content": "hi"}])) == "ok", text
+    assert models == [agent.os.environ["MODEL_NAME"]] * groq_tries + ["cloudflare/backup"], models
+del agent.os.environ["FALLBACK_MODEL_NAME"]
 
 print("ok")

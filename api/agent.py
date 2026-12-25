@@ -161,17 +161,26 @@ def run_tool(name, arguments):
 
 
 def completion(**kwargs):
-    """One retry after a per-minute limit, waiting as long as the provider asks (at most 20 s)."""
+    """One retry after a per-minute limit, waiting as long as the provider asks (at most 20 s).
+    Still limited, or out for the day: the same request goes to FALLBACK_MODEL_NAME, if set."""
     try:
         return litellm.completion(**kwargs)
     except litellm.RateLimitError as e:
-        # Groq says "Please try again in 7.5s" or "in 1m2.3s".
-        wait = re.search(r"try again in (?:(\d+)m)?([\d.]+)s", str(e))
-        seconds = wait and 60 * int(wait.group(1) or 0) + float(wait.group(2))
-        if "per day" in str(e) or not seconds or seconds > 20:
-            raise
+        error = e
+    # Groq says "Please try again in 7.5s" or "in 1m2.3s".
+    wait = re.search(r"try again in (?:(\d+)m)?([\d.]+)s", str(error))
+    seconds = wait and 60 * int(wait.group(1) or 0) + float(wait.group(2))
+    if "per day" not in str(error) and seconds and seconds <= 20:
         time.sleep(seconds + 0.5)
-        return litellm.completion(**kwargs)
+        try:
+            return litellm.completion(**kwargs)
+        except litellm.RateLimitError as e:
+            error = e
+    fallback = os.environ.get("FALLBACK_MODEL_NAME")
+    if not fallback or fallback == kwargs["model"]:
+        raise error
+    logging.warning("%s is rate limited, answering with %s", kwargs["model"], fallback)
+    return litellm.completion(**{**kwargs, "model": fallback})
 
 
 def answer(messages):
