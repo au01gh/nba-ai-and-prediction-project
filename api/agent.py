@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import re
+import time
 import uuid
 from datetime import datetime
 from urllib.parse import urlsplit
@@ -150,6 +151,20 @@ def run_tool(name, arguments):
         return {"error": "The database is unavailable right now."}
 
 
+def completion(**kwargs):
+    """One retry after a per-minute limit, waiting as long as the provider asks (at most 20 s)."""
+    try:
+        return litellm.completion(**kwargs)
+    except litellm.RateLimitError as e:
+        # Groq says "Please try again in 7.5s" or "in 1m2.3s".
+        wait = re.search(r"try again in (?:(\d+)m)?([\d.]+)s", str(e))
+        seconds = wait and 60 * int(wait.group(1) or 0) + float(wait.group(2))
+        if "per day" in str(e) or not seconds or seconds > 20:
+            raise
+        time.sleep(seconds + 0.5)
+        return litellm.completion(**kwargs)
+
+
 def answer(messages):
     """Yield the reply. Runs the tools the model asks for, at most MAX_TOOL_CALLS per question."""
     # The NBA day is Eastern time. The server runs on UTC, where evening games are already tomorrow.
@@ -163,7 +178,7 @@ def answer(messages):
     trace = str(uuid.uuid4())  # groups this question's model calls into one Langfuse trace
     # Each round makes at least one tool call, and once the limit is hit tools are switched off.
     for round_ in range(1, MAX_TOOL_CALLS + 2):
-        stream = litellm.completion(
+        stream = completion(
             model=os.environ["MODEL_NAME"],
             messages=messages,
             tools=SCHEMAS,

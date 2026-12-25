@@ -1,0 +1,5 @@
+# Daily question caps, checked by api/limits.py before each question (Step 8c).
+# A day starts at midnight Pacific. One question uses 2-3 of Groq's 100 requests a day.
+# Keep per_user_per_day equal to DAILY_LIMIT in web/app/quota.ts.
+per_user_per_day: 5
+total_per_day: 40

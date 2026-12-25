@@ -11,6 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from agent import answer
+from limits import LimitReached, give_back, start_question
 
 # Langfuse records each model call with its messages, tool calls and token counts (Step 8d).
 if os.environ.get("LANGFUSE_PUBLIC_KEY"):
@@ -23,6 +24,7 @@ app.add_middleware(
     allow_origins=["http://localhost:3000", "https://nba-ai-and-prediction-project.vercel.app"],
     allow_methods=["POST"],
     allow_headers=["Content-Type", "Authorization"],
+    expose_headers=["X-Questions-Left"],
 )
 
 
@@ -59,14 +61,21 @@ def signed_in(authorization: Annotated[str | None, Header()] = None) -> str:
     return res.json()["id"]
 
 
-# shortcut: no server-side daily limit yet, add it (Step 8c) before sharing the public URL
 @app.post("/chat")
 def chat(body: ChatRequest, user: Annotated[str, Depends(signed_in)]):
+    try:
+        row, left = start_question(user)
+    except LimitReached as e:
+        raise HTTPException(429, str(e), headers={"X-Questions-Left": str(e.left)}) from None
+    except Exception:  # no count, no answer: the caps must hold even when the database is down
+        logging.exception("question count failed")
+        raise HTTPException(503, "Courtside is busy right now. Try again in a minute.") from None
     reply = answer([m.model_dump() for m in body.messages])
     try:
         # Wait for the first chunk so a failed model call returns an error, not an empty 200.
         first = next(reply, "")
     except litellm.RateLimitError as e:
+        give_back(row)
         logging.exception("model limit reached")
         # Groq says which limit it was: "requests per day (RPD)" or "tokens per minute (TPM)".
         if "per day" in str(e):
@@ -77,6 +86,9 @@ def chat(body: ChatRequest, user: Annotated[str, Depends(signed_in)]):
     except (
         Exception
     ):  # LiteLLM does not raise one error type, so treat any failure here as the model's
+        give_back(row)
         logging.exception("model call failed")
         raise HTTPException(502, "The model is unavailable. Try again in a minute.") from None
-    return StreamingResponse(chain([first], reply), media_type="text/plain")
+    return StreamingResponse(
+        chain([first], reply), media_type="text/plain", headers={"X-Questions-Left": str(left)}
+    )

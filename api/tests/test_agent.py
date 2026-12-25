@@ -135,4 +135,32 @@ assert sorted(names) == sorted(agent.TOOLS) and all(n.startswith("get_") for n i
 
 assert agent.run_tool("nope", "{}") == {"error": "Unknown tool nope."}
 assert "error" in agent.run_tool("get_team_stats", "not json")
+
+
+# One retry after a per-minute limit; a daily limit or a long wait is not retried.
+def limited(text):
+    tries = []
+
+    def fake(**kwargs):
+        tries.append(1)
+        if len(tries) == 1:
+            raise agent.litellm.RateLimitError(text, "groq", "x")
+        return iter([chunk("ok")])
+
+    return fake, tries
+
+
+agent.time.sleep = lambda seconds: None
+for text, retried in (
+    ("Rate limit on tokens per minute (TPM). Please try again in 7.5s.", True),
+    ("Rate limit on requests per day (RPD). Please try again in 1m2.3s.", False),
+    ("Rate limit on tokens per minute (TPM). Please try again in 1m2.3s.", False),
+):
+    agent.litellm.completion, tries = limited(text)
+    try:
+        assert "".join(agent.answer([{"role": "user", "content": "hi"}])) == "ok" and retried, text
+    except agent.litellm.RateLimitError:
+        assert not retried, text
+    assert len(tries) == (2 if retried else 1), text
+
 print("ok")

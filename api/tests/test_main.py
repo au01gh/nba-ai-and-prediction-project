@@ -10,6 +10,9 @@ from openai import OpenAIError
 import main
 
 client = TestClient(main.app)
+counted, given_back = [], []
+main.start_question = lambda user: counted.append(user) or (7, 4)
+main.give_back = given_back.append
 question = {"messages": [{"role": "user", "content": "hi"}]}
 
 
@@ -37,11 +40,13 @@ bearer = {"Authorization": "Bearer token"}
 assert client.post("/chat", json=question, headers=bearer).status_code == 401
 supabase_says["status"] = 200
 client.headers.update(bearer)  # signed in from here on
-assert client.post("/chat", json=question).text == "Hello"
+got = client.post("/chat", json=question)
+assert (got.text, got.headers["x-questions-left"], counted) == ("Hello", "4", ["user-1"])
 
 main.answer = broken
 failed = client.post("/chat", json=question)
 assert failed.status_code == 502 and "secret" not in failed.text
+assert given_back == [7]  # a failed question does not count
 
 
 def limited(period):
@@ -60,5 +65,25 @@ for period, text in (
 
 for bad in ([], [{"role": "system", "content": "x"}], [{"role": "user", "content": ""}]):
     assert client.post("/chat", json={"messages": bad}).status_code == 422
+
+
+def over(user):
+    raise main.LimitReached("You have used today's 5 questions. Come back tomorrow!", 0)
+
+
+main.answer = lambda messages: iter(["never"])
+main.start_question = over
+got = client.post("/chat", json=question)
+assert (got.status_code, got.headers["x-questions-left"]) == (429, "0")
+assert got.json()["detail"].startswith("You have used today's 5")
+
+
+def database_down(user):
+    raise OSError("secret")
+
+
+main.start_question = database_down  # no count means no answer
+got = client.post("/chat", json=question)
+assert got.status_code == 503 and "secret" not in got.text
 
 print("ok")
