@@ -118,6 +118,8 @@ export default function Home() {
         }),
         signal: controller.signal,
       });
+      const left = res.headers.get("X-Questions-Left"); // the API's count is the real one
+      if (left !== null) writeUsed(DAILY_LIMIT - Number(left));
       if (res.status === 429 || res.status === 401) problem = (await res.json()).detail;
       if (res.status === 404 || res.status >= 502) throw new TypeError("API is offline"); // a stopped Modal app
       if (!res.ok || !res.body) throw new Error(`API returned ${res.status}`);

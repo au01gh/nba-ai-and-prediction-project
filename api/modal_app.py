@@ -5,7 +5,8 @@ import modal
 image = (
     modal.Image.debian_slim(python_version="3.11")
     .pip_install_from_requirements("api/requirements.txt")
-    .add_local_python_source("main", "agent", "db", "tools")
+    .add_local_python_source("main", "agent", "db", "limits", "tools")
+    .add_local_file("api/limits.yaml", "/root/limits.yaml")
     # The feature function is shared with training, so it is copied, not rewritten.
     .add_local_file("data/features.py", "/root/features.py")
 )

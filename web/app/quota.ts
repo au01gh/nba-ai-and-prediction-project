@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 
-export const DAILY_LIMIT = 5;
+export const DAILY_LIMIT = 5; // keep equal to per_user_per_day in api/limits.yaml
 
-// shortcut: only guards this browser, enforce the limit in the API in Step 8
+// The API enforces the limit and sends the real count; this copy only drives the display.
 const KEY = "courtside-quota";
 const CHANGED = "courtside-quota-changed";
 let memory = ""; // used when localStorage is blocked
