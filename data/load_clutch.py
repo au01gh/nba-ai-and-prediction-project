@@ -1,9 +1,10 @@
-"""Boil play-by-play down to one row per team and season in team_clutch.
+"""Boil play-by-play down to one row per team and season in team_clutch, and the score through
+the last 5 minutes of each 4th quarter in late_scores.
 
 Clutch means the last 5 minutes of the 4th quarter or overtime with the score within 5.
 Runs weekly on GitHub (.github/workflows/clutch.yml). Downloads the 944 MB play-by-play file
 to data/raw when it is not there, so delete that file first to get newer games.
-Needs NBA_WRITE_DATABASE_URL and infra/migrations/004_clutch.sql.
+Needs NBA_WRITE_DATABASE_URL and infra/migrations/004_clutch.sql and 006_late_scores.sql.
 Run with: python data/load_clutch.py
 """
 
@@ -106,6 +107,28 @@ def summarize(plays, games):
     return t[columns].reset_index()
 
 
+def late_scores(plays, games):
+    """The score at 5:00 left in the 4th quarter, then each time it changes, one row per second."""
+    p = clutch_plays(plays.merge(games, on="game_id"))
+    p = p[p.period.eq(4)]
+    score = ["scoreHome", "scoreAway"]
+    late = p.secs.le(300)
+    # The score at 5:00 is the score before the first play from then on.
+    first = late & ~late.groupby(p.game_id).shift(fill_value=False)
+    start = p.groupby("game_id")[score].shift()[first].assign(game_id=p.game_id, secs=300.0)
+    rows = pd.concat([start, p[late][["game_id", "secs", *score]]])
+    rows["secs"] = rows.secs.astype(int)  # 59.4 seconds left is "under a minute"
+    rows = rows.dropna(subset=score).sort_values(
+        ["game_id", "secs"], ascending=[True, False], kind="stable"
+    )
+    # Two changes in the same second (an and-one): only the second one ever stood.
+    rows = rows.drop_duplicates(["game_id", "secs"], keep="last")
+    rows = rows[~rows.groupby("game_id")[score].shift().eq(rows[score]).all(axis=1)]
+    rows = rows.rename(columns={"scoreHome": "home_score", "scoreAway": "away_score"})
+    columns = ["game_id", "secs", "home_score", "away_score"]
+    return rows[columns].astype({"home_score": int, "away_score": int})
+
+
 if __name__ == "__main__":
     load_dotenv()
     if not RAW.exists():
@@ -121,5 +144,6 @@ if __name__ == "__main__":
         clutch = summarize(plays, games)
         assert not clutch.isna().any().any()
         upsert(cur, "team_clutch", ["season", "team_id"], clutch)
+        upsert(cur, "late_scores", ["game_id", "secs"], late_scores(plays, games))
     print("games without play-by-play:", (~games.game_id.isin(plays.game_id)).sum())
     print("newest game:", clutch.through_date.max())

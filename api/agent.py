@@ -23,7 +23,14 @@ from tools.predict import (
     get_model_info,
     get_outlook,
 )
-from tools.rankings import CLUTCH_TOOL, RANKINGS_TOOL, get_clutch_stats, get_rankings
+from tools.rankings import (
+    CLUTCH_TOOL,
+    LATE_TOOL,
+    RANKINGS_TOOL,
+    get_clutch_stats,
+    get_late_game_record,
+    get_rankings,
+)
 from tools.stats import COMPARE_TOOL, STATS_TOOL, get_compare_teams, get_team_stats
 
 load_dotenv()
@@ -37,6 +44,7 @@ TOOLS = {
     "get_rankings": get_rankings,
     "get_schedule": get_schedule,
     "get_clutch_stats": get_clutch_stats,
+    "get_late_game_record": get_late_game_record,
     "get_calculation": get_calculation,
     "get_nba_news": get_nba_news,
     "get_game_prediction": get_game_prediction,
@@ -50,6 +58,7 @@ SCHEMAS = [
     RANKINGS_TOOL,
     SCHEDULE_TOOL,
     CLUTCH_TOOL,
+    LATE_TOOL,
     CALC_TOOL,
     NEWS_TOOL,
     PREDICTION_TOOL,

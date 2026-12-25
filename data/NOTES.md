@@ -61,10 +61,12 @@ Left as is:
 
 ## Clutch
 
-`load_clutch.py` turns the play-by-play into `team_clutch`. `.github/workflows/clutch.yml` runs it every Monday at 11:47 UTC, not daily, because the file is 944 MB. To run it by hand, delete `data/raw/PlayByPlay.parquet` first to get newer games.
+`load_clutch.py` turns the play-by-play into `team_clutch` and `late_scores`. `.github/workflows/clutch.yml` runs it every Monday at 11:47 UTC, not daily, because the file is 944 MB. To run it by hand, delete `data/raw/PlayByPlay.parquet` first to get newer games.
 
 - Clutch is the last 5 minutes of the 4th quarter or overtime with the score within 5.
 - Ten published NBA.com 2025-26 clutch records all match. Shooting and turnovers follow the same rule but were not checked against a published number.
 - No net rating. It came out up to 13 points away from published NBA.com figures, whichever way possessions were counted.
 - Eight games from March 2020 have no play-by-play, so 2019-20 can be a game or two short for some teams.
 - Before 2019-20 a blank score is stored as 0-0, and team turnovers have team ID 0 with `h` or `v` in `location`.
+- `late_scores` keeps the score at 5:00 left in the 4th and each change after, about 12 rows a game (19 MB for 2010-11 on). The full play-by-play would be about 200 MB a season, too big for the free database.
+- Checked on 2026-12-25: 5.6% of games are tied after regulation (NBA: about 6%), the last score matches the final in 99.97% of the rest, and teams down 5+ in the last minute won 0.9%.

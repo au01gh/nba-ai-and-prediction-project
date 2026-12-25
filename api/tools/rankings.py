@@ -1,4 +1,5 @@
-"""get_rankings and get_clutch_stats: the whole league in order, and one team's close finishes."""
+"""get_rankings, get_clutch_stats and get_late_game_record: the whole league in order, and one
+team's close finishes."""
 
 from db import query
 from tools.stats import find_team, season_label
@@ -47,6 +48,34 @@ CLUTCH_TOOL = {
             "type": "object",
             "properties": {"team": {"type": "string"}, "season": SEASON},
             "required": ["team"],
+        },
+    },
+}
+LATE_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "get_late_game_record",
+        "description": (
+            "A team's record in games where it trailed (or led) by at least some points with "
+            "under some time left in the 4th quarter, at any moment in that window. Covers the "
+            "last 5 minutes of the 4th quarter only. Overtime games count by their final result."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "team": {"type": "string"},
+                "situation": {"type": "string", "enum": ["trailing", "leading"]},
+                "points": {"type": "integer", "minimum": 1, "maximum": 30},
+                "seconds_left": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 300,
+                    "description": "Under this many seconds left, e.g. 60 for under a minute.",
+                },
+                "venue": {"type": "string", "enum": ["home", "away", "all"]},
+                "season": SEASON,
+            },
+            "required": ["team", "situation", "points", "seconds_left"],
         },
     },
 }
@@ -126,4 +155,70 @@ def get_clutch_stats(team, season=None):
         "clutch_fg_pct": round(r["fg_pct"], 3),
         "clutch_turnovers": r["turnovers"],
         "counted_through": r["through_date"].isoformat(),
+    }
+
+
+def get_late_game_record(team, situation, points, seconds_left, venue="all", season=None):
+    if situation not in ("trailing", "leading"):
+        raise ValueError("situation must be trailing or leading.")
+    if not 1 <= int(points) <= 30 or not 1 <= int(seconds_left) <= 300:
+        raise ValueError("points must be 1 to 30 and seconds_left 1 to 300.")
+    if venue not in ("home", "away", "all"):
+        raise ValueError("venue must be home, away or all.")
+    t, season = find_team(team), season_label(season)
+    games = query(
+        """
+        with scores as (
+          select l.game_id, l.home_score, l.away_score,
+                 -- each score stands until the next change, or the buzzer
+                 coalesce(lead(l.secs) over (partition by l.game_id order by l.secs desc), 0)
+                   as ends
+          from late_scores l join games g using (game_id)
+          where g.season = coalesce(%(season)s::text, (select max(season) from games))
+            and %(team)s in (g.home_team_id, g.away_team_id)
+        )
+        select g.game_date, g.season, o.name as opponent, g.home_team_id = %(team)s as home,
+               case when g.home_team_id = %(team)s then g.home_pts else g.away_pts end as pts,
+               case when g.home_team_id = %(team)s then g.away_pts else g.home_pts end as opp_pts
+        from games g
+        join teams o on o.team_id
+          = case when g.home_team_id = %(team)s then g.away_team_id else g.home_team_id end
+        where g.game_id in (
+          select s.game_id from scores s join games x using (game_id)
+          where s.ends < %(secs)s
+            and %(sign)s * case when x.home_team_id = %(team)s then s.home_score - s.away_score
+                                else s.away_score - s.home_score end >= %(points)s
+        )
+          and (%(venue)s = 'all' or (g.home_team_id = %(team)s) = (%(venue)s = 'home'))
+        order by g.game_date
+        """,
+        {
+            "team": t["team_id"],
+            "season": season,
+            "secs": int(seconds_left),
+            "points": int(points),
+            "sign": -1 if situation == "trailing" else 1,
+            "venue": venue,
+        },
+    )
+    wins = sum(g["pts"] > g["opp_pts"] for g in games)
+    return {
+        "team": t["name"],
+        "season": games[0]["season"] if games else season,
+        "situation": f"{situation} by {points}+ with under {seconds_left} seconds left in the 4th",
+        "venue": venue,
+        "games": len(games),
+        "wins": wins,
+        "losses": len(games) - wins,
+        "win_pct": round(wins / len(games), 3) if games else None,
+        # The newest games, so a long list stays short.
+        "game_list": [
+            {
+                "date": g["game_date"].isoformat(),
+                "opponent": g["opponent"],
+                "home": g["home"],
+                "final": f"{g['pts']}-{g['opp_pts']}",
+            }
+            for g in games[-10:]
+        ],
     }
