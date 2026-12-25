@@ -19,8 +19,8 @@ with image.imports():
     from main import app as web_app
 
 
-# Exactly one container: always warm so no one waits for a cold start (about $6-8 a month of
-# Modal's $30 credit), and never more, so traffic on the public URL cannot run up a bill.
+# Exactly one container: always warm so no one waits for a cold start (about $11-14 a month of
+# Modal's $30 credit, with the us-west multiplier), and never more, so traffic cannot run up a bill.
 @app.function(
     secrets=[
         modal.Secret.from_name("secrets"),
@@ -36,6 +36,8 @@ with image.imports():
     max_containers=1,
     enable_memory_snapshot=True,
     routing_region="us-west",
+    # Run next to Supabase (us-west-2). Unpinned, it ran in Singapore: 171 ms per database trip.
+    region="us-west",
 )
 @modal.concurrent(max_inputs=20)
 @modal.asgi_app(label="api")
