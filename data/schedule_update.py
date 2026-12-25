@@ -2,7 +2,7 @@
 
 Uses the schedule file in the Eoin Moore dataset, because cdn.nba.com refuses scripts.
 Fails when games that should have been played are missing, so stale data is noticed.
-Needs DATABASE_URL. Run after refresh_nbadb.py with: python data/schedule_update.py
+Needs NBA_WRITE_DATABASE_URL. Run after refresh_nbadb.py with: python data/schedule_update.py
 """
 
 import os
@@ -41,7 +41,7 @@ if __name__ == "__main__":
     load_dotenv()
     today = datetime.now(ZoneInfo("America/New_York")).date()
     raw = read(season_file(today))
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conn, conn.cursor() as cur:
+    with psycopg.connect(os.environ["NBA_WRITE_DATABASE_URL"]) as conn, conn.cursor() as cur:
         cur.execute("select team_id from teams")
         schedule = trim_schedule(raw, [row[0] for row in cur])
         assert len(schedule) and schedule.game_id.is_unique

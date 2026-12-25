@@ -1,4 +1,4 @@
--- Read-only login for the agent's tools (Runbook 0.6). NBA_READER_URL logs in as this role.
+-- Read-only login for the agent's tools (Runbook 0.6). NBA_READ_DATABASE_URL logs in as this role.
 -- The password is not stored here. Set it with: alter role nba_reader password '...';
 create role nba_reader login;
 grant usage on schema public to nba_reader;

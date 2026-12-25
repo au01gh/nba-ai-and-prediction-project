@@ -12,7 +12,7 @@ def pool():
     Opened on the first query, not at import, so Modal's memory snapshot holds no connections.
     """
     return ConnectionPool(
-        os.environ["NBA_READER_URL"],
+        os.environ["NBA_READ_DATABASE_URL"],
         min_size=1,
         max_size=4,
         # No prepared statements: Supabase's transaction pooler cannot keep them.

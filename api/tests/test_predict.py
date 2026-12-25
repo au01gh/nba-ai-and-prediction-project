@@ -1,6 +1,6 @@
 """Checks the prediction tools against the trained model.
 
-Needs NBA_READER_URL and HF_TOKEN. Run from api/ with: python -m tests.test_predict
+Needs NBA_READ_DATABASE_URL and HF_TOKEN. Run from api/ with: python -m tests.test_predict
 """
 
 import math

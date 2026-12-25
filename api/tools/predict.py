@@ -24,7 +24,7 @@ from features import FEATURES, build_features  # noqa: E402
 
 REPO = "au01hf/nba-ai-and-prediction-project"
 # To use a retrained model, change this to its Hugging Face version and deploy (Step 6g).
-REVISION = "4a6fffe0578bad60af06282e43a6106508fdf212"
+REVISION = "446ded09c209e185e60c4ff4909767e1846e89f3"
 LABELS = {
     "win_pct": "season win percentage",
     "last10_win_pct": "win percentage in the last 10 games",

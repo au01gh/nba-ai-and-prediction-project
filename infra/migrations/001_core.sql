@@ -1,4 +1,4 @@
--- Core tables. Run as nba_writer (DATABASE_URL), which owns them.
+-- Core tables. Run as nba_writer (NBA_WRITE_DATABASE_URL), which owns them.
 create table teams (
   team_id int primary key,
   name text not null,

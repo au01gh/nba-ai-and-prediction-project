@@ -3,7 +3,7 @@
 Clutch means the last 5 minutes of the 4th quarter or overtime with the score within 5.
 Runs weekly on GitHub (.github/workflows/clutch.yml). Downloads the 944 MB play-by-play file
 to data/raw when it is not there, so delete that file first to get newer games.
-Needs DATABASE_URL and infra/migrations/004_clutch.sql.
+Needs NBA_WRITE_DATABASE_URL and infra/migrations/004_clutch.sql.
 Run with: python data/load_clutch.py
 """
 
@@ -115,7 +115,7 @@ if __name__ == "__main__":
             shutil.copyfileobj(response, file)
         part.rename(RAW)
     plays = late_plays(RAW)
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conn, conn.cursor() as cur:
+    with psycopg.connect(os.environ["NBA_WRITE_DATABASE_URL"]) as conn, conn.cursor() as cur:
         cur.execute("select * from games")
         games = pd.DataFrame(cur.fetchall(), columns=[c.name for c in cur.description])
         clutch = summarize(plays, games)

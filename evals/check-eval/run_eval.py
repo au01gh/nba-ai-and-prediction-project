@@ -229,7 +229,7 @@ if __name__ == "__main__":
 
     import agent  # noqa: E402
     from agent import MAX_TOOL_CALLS  # noqa: E402
-    from db import query  # noqa: E402 (the read-only NBA_READER_URL login)
+    from db import query  # noqa: E402 (the read-only NBA_READ_DATABASE_URL login)
     from tools.stats import find_team  # noqa: E402
 
     real_run_tool = agent.run_tool

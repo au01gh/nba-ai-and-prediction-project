@@ -53,7 +53,7 @@ Left as is:
 
 ## Daily refresh
 
-`.github/workflows/daily.yml` runs every day at 12:50 am PST (08:50 UTC), though GitHub can start it hours late. It needs the `DATABASE_URL` GitHub secret.
+`.github/workflows/daily.yml` runs every day at 12:50 am PST (08:50 UTC), though GitHub can start it hours late. It needs the `NBA_WRITE_DATABASE_URL` GitHub secret.
 
 - `refresh_nbadb.py` updates the current season in `games` and `team_box`.
 - `schedule_update.py` replaces the `schedule` table with `LeagueSchedule26_27.csv` from the same dataset. The guides use cdn.nba.com, but it refuses scripts (403, checked 2026-12-20). On that date all 414 played games matched the schedule on date and teams.

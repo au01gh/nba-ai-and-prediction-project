@@ -1,6 +1,6 @@
 """Checks get_team_stats against basketball-reference, read by hand on 2026-12-20.
 
-Needs NBA_READER_URL. Run from api/ with: python -m tests.test_stats
+Needs NBA_READ_DATABASE_URL. Run from api/ with: python -m tests.test_stats
 """
 
 from dotenv import load_dotenv

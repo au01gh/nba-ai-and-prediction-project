@@ -22,12 +22,12 @@ with image.imports():
 # One container at most, so traffic on the public URL cannot run up a bill.
 @app.function(
     secrets=[
-        modal.Secret.from_name("nba-secrets"),
+        modal.Secret.from_name("secrets"),
         # Public values, so they live here and not in the secret.
         modal.Secret.from_dict(
             {
                 "SUPABASE_URL": "https://ewwrtxdjhgyblvqocyfw.supabase.co",
-                "SUPABASE_ANON_KEY": SUPABASE_PUBLISHABLE_KEY,
+                "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": SUPABASE_PUBLISHABLE_KEY,
             }
         ),
     ],
