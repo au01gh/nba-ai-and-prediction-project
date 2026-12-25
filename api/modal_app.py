@@ -24,11 +24,15 @@ with image.imports():
 @app.function(
     secrets=[
         modal.Secret.from_name("secrets"),
+        # CLOUDFLARE_API_KEY and CLOUDFLARE_ACCOUNT_ID, for the fallback model below.
+        modal.Secret.from_name("cloudflare"),
         # Public values, so they live here and not in the secret.
         modal.Secret.from_dict(
             {
                 "SUPABASE_URL": "https://ewwrtxdjhgyblvqocyfw.supabase.co",
                 "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": SUPABASE_PUBLISHABLE_KEY,
+                # Answers when Groq is rate limited: the same model on Cloudflare's free tier.
+                "FALLBACK_MODEL_NAME": "cloudflare/@cf/openai/gpt-oss-120b",
             }
         ),
     ],
