@@ -10,6 +10,8 @@ image = (
     .add_local_file("data/features.py", "/root/features.py")
 )
 app = modal.App("nba-ai-and-prediction-project", image=image)
+# Supabase's publishable key is public by design: the page ships it to every visitor.
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_EsTKy5nidQ3hPEVAMopuTg_HYCKQCz5"  # gitleaks:allow
 
 # Imported here so the memory snapshot holds the loaded libraries and wake-ups skip importing them.
 with image.imports():
@@ -18,7 +20,16 @@ with image.imports():
 
 # One container at most, so traffic on the public URL cannot run up a bill.
 @app.function(
-    secrets=[modal.Secret.from_name("nba-secrets")],
+    secrets=[
+        modal.Secret.from_name("nba-secrets"),
+        # Public values, so they live here and not in the secret.
+        modal.Secret.from_dict(
+            {
+                "SUPABASE_URL": "https://ewwrtxdjhgyblvqocyfw.supabase.co",
+                "SUPABASE_ANON_KEY": SUPABASE_PUBLISHABLE_KEY,
+            }
+        ),
+    ],
     max_containers=1,
     enable_memory_snapshot=True,
     routing_region="us-west",
