@@ -4,7 +4,7 @@ from datetime import date
 
 import pandas as pd
 
-from load_clutch import COLUMNS, summarize
+from load_clutch import COLUMNS, late_scores, summarize
 from schedule_update import season_file, trim_schedule
 
 assert season_file(date(2026, 12, 20)) == "LeagueSchedule26_27.csv"
@@ -56,4 +56,14 @@ plays["orderNumber"] = plays.orderNumber.astype(float)
 got = summarize(plays, games).set_index("team_id")
 assert got.games.tolist() == [1, 1] and got.wins.tolist() == [1, 0], got
 assert got.fg_pct[1] == 0.5 and got.turnovers.tolist() == [0, 1], got
+
+# The score at 5:00, then only the plays that changed it.
+got = late_scores(plays, games)
+assert got.values.tolist() == [
+    ["0022600001", 300, 90, 88],
+    ["0022600001", 120, 98, 88],
+    ["0022600001", 60, 100, 88],
+    ["0022600002", 300, 90, 82],
+    ["0022600002", 0, 90, 85],
+], got
 print("ok")

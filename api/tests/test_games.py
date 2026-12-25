@@ -1,4 +1,4 @@
-"""Checks recent games, schedule, rankings, clutch and head to head.
+"""Checks recent games, schedule, rankings, clutch, late-game records and head to head.
 
 Rankings were read from basketball-reference and clutch records from published NBA.com
 numbers on 2026-12-20. Needs NBA_READ_DATABASE_URL. Run from api/ with: python -m tests.test_games
@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from tools import games  # noqa: E402
-from tools.rankings import get_clutch_stats, get_rankings  # noqa: E402
+from tools.rankings import get_clutch_stats, get_late_game_record, get_rankings  # noqa: E402
 from tools.stats import get_compare_teams, get_team_stats  # noqa: E402
 
 
@@ -37,6 +37,16 @@ assert len(get_rankings("win_pct")["teams"]) == 30
 for team, wins, losses in (("Lakers", 22, 8), ("Thunder", 24, 10), ("Nets", 8, 26)):
     got = get_clutch_stats(team, "2025-26")
     assert (got["wins"], got["losses"]) == (wins, losses), got
+
+# Late-game records, counted separately in pandas from the same play-by-play on 2026-12-25.
+for args, games_wins in (
+    (("Warriors", "trailing", 5, 60, "home", "2025-26"), (17, 0)),
+    (("Lakers", "leading", 10, 120, "all", "2025-26"), (36, 36)),
+    (("Celtics", "trailing", 3, 30, "away", "2015-16"), (21, 1)),
+    (("Knicks", "trailing", 1, 300, "all", "2025-26"), (41, 12)),
+):
+    got = get_late_game_record(*args)
+    assert (got["games"], got["wins"]) == games_wins, (args, got)
 
 # Head to head agrees with the season: 2015-16 Warriors beat the Spurs 3 times in 4.
 wins = get_compare_teams("Warriors", "Spurs", "2015-16")["head_to_head"]["wins"]
