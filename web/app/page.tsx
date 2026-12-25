@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { accessToken } from "./auth";
 import "./chat.css";
 import { DAILY_LIMIT, readUsed, useUsed, writeUsed } from "./quota";
 
@@ -76,6 +77,7 @@ export default function Home() {
     fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/health`)
       .then((res) => setServer(res.ok ? "online" : "offline"))
       .catch(() => setServer("offline"));
+    accessToken().catch(console.error); // sign in early too; a question retries if this fails
   }, []);
 
   useEffect(() => {
@@ -101,9 +103,13 @@ export default function Home() {
       setMessages([...history, { role: "assistant", content: reply, status, problem }]);
     show();
     try {
+      const token = await accessToken().catch((e) => {
+        problem = "Could not start a session. Reload the page.";
+        throw e;
+      });
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           messages: history
             .filter((m) => m.content)
@@ -112,7 +118,8 @@ export default function Home() {
         }),
         signal: controller.signal,
       });
-      if (res.status === 429) problem = (await res.json()).detail;
+      if (res.status === 429 || res.status === 401) problem = (await res.json()).detail;
+      if (res.status === 404 || res.status >= 502) throw new TypeError("API is offline"); // a stopped Modal app
       if (!res.ok || !res.body) throw new Error(`API returned ${res.status}`);
       setServer("online");
       const reader = res.body.getReader();
@@ -128,6 +135,11 @@ export default function Home() {
       status = controller.signal.aborted ? "stopped" : "error";
       if (status === "error") {
         console.error(e);
+        // fetch throws TypeError when it cannot reach the API at all
+        if (e instanceof TypeError && !reply && !problem) {
+          problem = "The assistant is offline right now. Try again later.";
+          setServer("offline");
+        }
         // A question that failed before any answer is free.
         if (countIt && !reply) writeUsed(readUsed() - 1);
       }

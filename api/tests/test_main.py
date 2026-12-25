@@ -1,5 +1,8 @@
 """Checks the API routes with a fake model. Run from api/ with: python -m tests.test_main"""
 
+import os
+
+import httpx
 import litellm
 from fastapi.testclient import TestClient
 from openai import OpenAIError
@@ -23,6 +26,17 @@ for origin, allowed in ((site, site), ("https://evil.example", None)):
     assert got.headers.get("access-control-allow-origin") == allowed
 
 main.answer = lambda messages: iter(["Hel", "lo"])
+# No token, or one Supabase rejects, never reaches the model.
+assert client.post("/chat", json=question).status_code == 401
+os.environ.update(SUPABASE_URL="https://auth.example", SUPABASE_ANON_KEY="key")
+supabase_says = {"status": 401}
+main.httpx.get = lambda url, headers, timeout: httpx.Response(
+    supabase_says["status"], json={"id": "user-1"}, request=httpx.Request("GET", url)
+)
+bearer = {"Authorization": "Bearer token"}
+assert client.post("/chat", json=question, headers=bearer).status_code == 401
+supabase_says["status"] = 200
+client.headers.update(bearer)  # signed in from here on
 assert client.post("/chat", json=question).text == "Hello"
 
 main.answer = broken

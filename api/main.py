@@ -3,8 +3,9 @@ import os
 from itertools import chain
 from typing import Annotated, Literal
 
+import httpx
 import litellm
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -21,7 +22,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "https://nba-ai-and-prediction-project.vercel.app"],
     allow_methods=["POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
@@ -39,9 +40,28 @@ def health():
     return {"status": "ok"}
 
 
-# shortcut: no login or daily limit, add both (Step 8) before sharing the public URL
+def signed_in(authorization: Annotated[str | None, Header()] = None) -> str:
+    """The visitor's Supabase user id. Supabase checks the token, so a made-up or expired one fails.
+    The page signs visitors in invisibly, after a Cloudflare Turnstile bot check."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Reload the page to start a new session.")
+    try:
+        res = httpx.get(
+            f"{os.environ['SUPABASE_URL']}/auth/v1/user",
+            headers={"Authorization": authorization, "apikey": os.environ["SUPABASE_ANON_KEY"]},
+            timeout=5,
+        )
+    except httpx.HTTPError:
+        logging.exception("sign-in check failed")
+        raise HTTPException(503, "Sign-in is unavailable. Try again in a minute.") from None
+    if res.status_code != 200:
+        raise HTTPException(401, "Your session ended. Reload the page.")
+    return res.json()["id"]
+
+
+# shortcut: no server-side daily limit yet, add it (Step 8c) before sharing the public URL
 @app.post("/chat")
-def chat(body: ChatRequest):
+def chat(body: ChatRequest, user: Annotated[str, Depends(signed_in)]):
     reply = answer([m.model_dump() for m in body.messages])
     try:
         # Wait for the first chunk so a failed model call returns an error, not an empty 200.
