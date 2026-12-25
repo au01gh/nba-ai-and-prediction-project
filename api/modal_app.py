@@ -19,7 +19,8 @@ with image.imports():
     from main import app as web_app
 
 
-# One container at most, so traffic on the public URL cannot run up a bill.
+# Exactly one container: always warm so no one waits for a cold start (about $6-8 a month of
+# Modal's $30 credit), and never more, so traffic on the public URL cannot run up a bill.
 @app.function(
     secrets=[
         modal.Secret.from_name("secrets"),
@@ -31,6 +32,7 @@ with image.imports():
             }
         ),
     ],
+    min_containers=1,
     max_containers=1,
     enable_memory_snapshot=True,
     routing_region="us-west",
