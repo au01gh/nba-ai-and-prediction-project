@@ -1,11 +1,9 @@
-"""recent articles about one team, from Exa"""
+# recent articles about one team, from exa
 
-import logging
 from datetime import date, timedelta
-
 from exa_py import Exa
-
 from tools.stats import find_team
+import logging
 
 NBA_NEWS_TOOL = {
     "type": "function",
@@ -21,30 +19,30 @@ NBA_NEWS_TOOL = {
             "properties": {
                 "team": {
                     "type": "string",
-                    "description": "Team name, nickname, or abbreviation, e.g. Warriors or GSW",
+                    "description": "Team name, nickname, or abbreviation, e.g. Warriors or GSW"
                 },
-                "topic": {"type": "string", "enum": ["injuries", "trade", "lineup", "general"]},
+                "topic": {"type": "string", "enum": ["injuries", "trade", "lineup", "general"]}
             },
-            "required": ["team", "topic"],
-        },
-    },
+            "required": ["team", "topic"]
+        }
+    }
 }
-
 
 def get_nba_news(team, topic = "general"):
     name = find_team(team)["name"]
+
     try:
         found = Exa(timeout = 15).search(  # reads EXA_API_KEY
             f"{name} NBA news" + ("" if topic == "general" else f" {topic}"),
             category = "news",
             num_results = 5,
             start_published_date = (date.today() - timedelta(days = 14)).isoformat(),
-            contents = {"highlights": {"max_characters": 800}},
-        )
-    # bad key, no credit, or Exa is down
+            contents = {"highlights": {"max_characters": 800}})
+    # bad key, no credit, or exa is down
     except (OSError, ValueError):
         logging.exception("Exa search failed")
         return {"error": "News search is unavailable right now."}
+
     # exa can go over max_characters
     return {
         "team": name,
@@ -53,8 +51,8 @@ def get_nba_news(team, topic = "general"):
                 "title": (a.title or "")[:150],
                 "url": a.url,
                 "date": (a.published_date or "")[:10],
-                "snippet": " ".join(a.highlights or [])[:800],
+                "snippet": " ".join(a.highlights or [])[:800]
             }
             for a in found.results
-        ],
+        ]
     }

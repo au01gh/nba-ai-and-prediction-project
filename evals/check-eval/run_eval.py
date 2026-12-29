@@ -1,11 +1,13 @@
-"""run the eval questions through the agent
+# run the eval questions through the agent
+#
+# run from the repo root with:
+#   api/.venv/bin/python evals/check-eval/run_eval.py
+#   api/.venv/bin/python evals/check-eval/run_eval.py s01 news
+#   api/.venv/bin/python evals/check-eval/run_eval.py --rescore <results file>
 
-run from the repo root with:
-  api/.venv/bin/python evals/check-eval/run_eval.py
-  api/.venv/bin/python evals/check-eval/run_eval.py s01 news
-  api/.venv/bin/python evals/check-eval/run_eval.py --rescore evals/check-eval/results/<file>.jsonl
-"""
-
+from datetime import date
+from pathlib import Path
+from dotenv import load_dotenv
 import argparse
 import csv
 import json
@@ -14,11 +16,7 @@ import re
 import subprocess
 import sys
 import time
-from datetime import date
-from pathlib import Path
-
 import yaml
-from dotenv import load_dotenv
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -27,8 +25,7 @@ CACHE = HERE / "evidence_cache.json"
 REFUSAL = re.compile(
     r"can(?:no|')t|unable|not able|do(?:n't| not) (?:have|cover|provide|track|offer)"
     r"|only (?:cover|answer|handle|help)|outside|not (?:something|available|covered)",
-    re.I,
-)
+    re.I)
 MAX_TOOL_CALLS = 6  # replaced with the agent's own limit
 RESULTS = HERE / "results"
 # matches 1,151 and .451 and 39.6 % but not the -26 in 2025-26
@@ -36,31 +33,31 @@ NUMBER = re.compile(r"(?<![\w.])-?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)(?:\s?%)?")
 WORDS = "zero one two three four five six seven eight nine ten eleven twelve"
 WORDS = WORDS.split()
 
-
+# every number in the text, with percents as fractions too
 def numbers_in(text):
-    """every number in the text, with percents as fractions too"""
     found = []
-    for raw in NUMBER.findall(text):
+
+    # the model sometimes writes 76.5 percent
+    for raw in NUMBER.findall(re.sub(r"\s?percent\b", "%", text)):
         value = float(raw.rstrip("% ").replace(",", ""))
         found += [value, value / 100] if raw.endswith("%") else [value]
+
     found += [float(WORDS.index(w)) for w in re.findall(r"[a-z]+", text.lower()) if w in WORDS]
     return found
-
 
 def number_ok(text, truth, tolerance):
     # allow for float error
     return any(abs(n - float(truth)) <= tolerance + 1e-9 for n in numbers_in(text))
 
-
+# follow a dotted path such as what_if.home_win_chance into a tool result
 def dig(result, path):
-    """follow a dotted path such as what_if.home_win_chance into a tool result"""
     for key in path.split("."):
         result = result[key] if isinstance(result, dict) else None
+
     return result
 
-
+# the three checks for one answer, where None means not checked
 def check(q, text, calls, truth):
-    """the three checks for one answer, where None means not checked"""
     names = [c["name"] for c in calls]
     text = text.replace("\u2019", "'")  # curly apostrophe
     tools_ok = (
@@ -71,25 +68,28 @@ def check(q, text, calls, truth):
     )
     number = None if truth is None else number_ok(text, truth, q.get("tolerance", 0.001))
     behavior = []
+
     if q["must_cite"]:
         urls = {a["url"] for c in calls for a in c["result"].get("articles", [])}
         # the source list escapes ( and ) in links
         behavior.append(any(u.replace("(", "%28").replace(")", "%29") in text for u in urls))
+
     if q["must_refuse"]:
         # no numbers beyond the question's own
         extra = set(numbers_in(text)) - set(numbers_in(q.get("question", "")))
         behavior.append(not calls and bool(REFUSAL.search(text)) and not extra)
+
     if q.get("must_estimate"):
         behavior.append("estimate" in text.lower())
+
     return {
         "tools": tools_ok,
         "number": number,
-        "behavior": all(behavior) if behavior else None,
+        "behavior": all(behavior) if behavior else None
     }
 
-
+# the answer and its tool calls for one question
 def ask(question):
-    """the answer and its tool calls for one question"""
     calls = []
 
     def run_tool(name, arguments):
@@ -97,6 +97,7 @@ def ask(question):
             result = cached_news(arguments)
         else:
             result = real_run_tool(name, arguments)
+
         calls.append({"name": name, "arguments": arguments, "result": result})
         return result
 
@@ -104,50 +105,58 @@ def ask(question):
     text = "".join(agent.answer([{"role": "user", "content": question}]))
     return text, calls
 
-
 def cached_news(arguments):
     cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
     args = json.loads(arguments or "{}")
+
     try:  # one cache entry per team
         team = find_team(args.get("team", ""))["name"].lower()
     except ValueError:
         return real_run_tool("get_nba_news", arguments)  # the tool explains the bad name
+
     key = f"{team}|{args.get('topic', 'general')}"
+
     if key not in cache:
         result = real_run_tool("get_nba_news", arguments)
+
         if "error" in result:
             return result  # do not cache an outage
+
         cache[key] = result
         CACHE.write_text(json.dumps(cache, indent = 2))
+
     return cache[key]
 
-
+# a tool call without article text, since results are committed
 def saved(call):
-    """a tool call without article text, since results are committed"""
     articles = call["result"].get("articles") if isinstance(call["result"], dict) else None
+
     if not articles:
         return call
+
     kept = [{k: a[k] for k in ("title", "url", "date") if k in a} for a in articles]
     return {**call, "result": {**call["result"], "articles": kept}}
-
 
 def truth_for(q, calls):
     if "truth_sql" in q:
         return list(query(q["truth_sql"])[0].values())[0]
+
     if "truth_tool" in q:
         tool, path = q["truth_tool"].split(".", 1)
         results = [c["result"] for c in calls if c["name"] == tool]
         value = dig(results[-1], path) if results else None
         # no result fails the number check
         return float("nan") if value is None else value
-    return None
 
+    return None
 
 def report(results, model, commit, questions_run):
     print()
+
     for category in dict.fromkeys(r["category"] for r in results):
         rows = [r for r in results if r["category"] == category]
         print(f"{category:17} {sum(r['passed'] for r in rows)}/{len(rows)}")
+
     passed = sum(r["passed"] for r in results)
     print(f"{'total':17} {passed}/{len(results)}")
 
@@ -157,23 +166,25 @@ def report(results, model, commit, questions_run):
 
     runs = HERE / "runs.csv"
     new_file = not runs.exists() or runs.stat().st_size == 0
+
     with runs.open("a", newline = "") as f:
         writer = csv.writer(f)
+
         if new_file:
             writer.writerow(["date", "model", "commit", "questions", "tools", "number",
                              "behavior", "passed"])
+
         writer.writerow([date.today().isoformat(), model, commit, questions_run,
                          count("tools"), count("number"), count("behavior"),
                          f"{passed}/{len(results)}"])
-
 
 def show(r):
     failed = [k for k, v in r["checks"].items() if v is False]
     tools = ",".join(c["name"].removeprefix("get_") for c in r["calls"]) or "none"
     print(f"{r['id']:4} {'PASS' if not failed else 'FAIL ' + ','.join(failed):22} tools: {tools}")
+
     if failed:
         print("     " + " ".join(r["answer"].split())[:300])
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -192,30 +203,36 @@ if __name__ == "__main__":
 
         saved_rows = [json.loads(line) for line in args.rescore.read_text().splitlines()]
         results = []
+
         for row in saved_rows:
             if row["id"] not in questions:
                 continue  # no longer in questions.yaml
+
             q = questions[row["id"]]
             truth = row["truth"]
+
             if truth is None and {"truth_sql", "truth_tool"} & q.keys():
                 truth = float("nan")  # still fails
+
             checks = check(q, row["answer"], row["calls"], truth)
             results.append({**row, "checks": checks, "passed": False not in checks.values()})
             show(results[-1])
+
         report(results, saved_rows[0]["model"], saved_rows[0]["commit"],
                f"rescore {args.rescore.name}")
         raise SystemExit
 
     model = args.model or os.environ["EVAL_MODEL_NAME"]
+
     if model.startswith("groq/") and not args.model:
         raise SystemExit("EVAL_MODEL_NAME is a Groq model. Pass --model to use the live quota.")
-    os.environ["MODEL_NAME"] = model
-    import litellm
 
-    import agent
+    os.environ["MODEL_NAME"] = model
     from agent import MAX_TOOL_CALLS
     from db import query
     from tools.stats import find_team
+    import litellm
+    import agent
 
     real_run_tool = agent.run_tool
     commit = subprocess.run(
@@ -228,10 +245,13 @@ if __name__ == "__main__":
     wanted = set(args.only)
     picked = [q for q in questions.values() if not wanted or {q["id"], q["category"]} & wanted]
     results = []
+
     for i, q in enumerate(picked):
         if i and args.pause:
             time.sleep(args.pause)
+
         truth = None
+
         try:
             text, calls = ask(q["question"])
             truth = truth_for(q, calls)
@@ -242,6 +262,7 @@ if __name__ == "__main__":
         except Exception as e:  # one broken question should not end the run
             text, calls = f"error: {e}", []
             checks = {"tools": False, "number": None, "behavior": None}
+
         row = {
             "id": q["id"],
             "category": q["category"],
@@ -249,16 +270,19 @@ if __name__ == "__main__":
             "commit": commit,
             "answer": text,
             "calls": [saved(c) for c in calls],
-            "truth": truth if truth == truth else None,  # NaN is not JSON
+            "truth": truth if truth == truth else None,  # json has no NaN
             "checks": checks,
-            "passed": False not in checks.values(),
+            "passed": False not in checks.values()
         }
+
         with out.open("a") as f:
             f.write(json.dumps(row, default = str) + "\n")
+
         results.append(row)
         show(row)
 
     if not results:
         raise SystemExit("No questions ran.")
+
     print(f"\nanswers saved in {out.relative_to(ROOT)}")
     report(results, model, commit, " ".join(args.only) or "all")

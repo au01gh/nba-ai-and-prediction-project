@@ -2,7 +2,7 @@ name: daily
 on:
   workflow_dispatch:
   schedule:
-    - cron: "50 8 * * *" # after the dataset updates at 08:00 UTC
+    - cron: "50 8 * * *" # after the dataset updates at 08:00 utc
 jobs:
   daily:
     permissions:

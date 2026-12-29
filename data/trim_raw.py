@@ -1,14 +1,12 @@
-"""save regular season games from 2010-11 on to Hugging Face
+# save regular season games from 2010-11 on to hugging face
+#
+# run from the repo root with: python data/trim_raw.py
 
-run from the repo root with: python data/trim_raw.py
-"""
-
-import os
 from pathlib import Path
-
-import pandas as pd
 from dotenv import load_dotenv
 from huggingface_hub import HfApi
+import os
+import pandas as pd
 
 SOURCE = (
     "https://www.kaggle.com/api/v1/datasets/download/"
@@ -26,22 +24,19 @@ BOX_COLUMNS = {
     "reboundsOffensive": "oreb",
     "reboundsDefensive": "dreb",
     "assists": "ast",
-    "turnovers": "tov",
+    "turnovers": "tov"
 }
-
 
 def read(name):
     return pd.read_csv(SOURCE + name, dtype = {"gameId": str}, low_memory = False)
 
-
+# game ids like 0022500651, where 002 is regular season and 25 is 2025-26
 def regular_season(df):
-    """game IDs like 0022500651, where 002 is regular season and 25 is 2025-26"""
     # the gameType label is blank for most of 2021-22
     game_id = df.gameId.str.zfill(10)
     year = game_id.str[3:5].astype(int)
     df = df.assign(game_id = game_id, year = year)
     return df[game_id.str.startswith("002") & year.between(10, 45)]
-
 
 def trim(histories, raw_games, raw_box):
     g = regular_season(raw_games)
@@ -51,10 +46,9 @@ def trim(histories, raw_games, raw_box):
         {
             "team_id": teams.teamId,
             "name": teams.teamCity + " " + teams.teamName,
-            # the source says SAN for the Spurs
-            "abbreviation": teams.teamAbbrev.str.strip().replace("SAN", "SAS"),
-        }
-    )
+            # the source says SAN for the spurs
+            "abbreviation": teams.teamAbbrev.str.strip().replace("SAN", "SAS")
+        })
 
     games = pd.DataFrame(
         {
@@ -64,9 +58,8 @@ def trim(histories, raw_games, raw_box):
             "home_team_id": g.hometeamId,
             "away_team_id": g.awayteamId,
             "home_pts": g.homeScore,
-            "away_pts": g.awayScore,
-        }
-    )
+            "away_pts": g.awayScore
+        })
 
     b = regular_season(raw_box)
     b = b[b.teamId.isin(teams.team_id)]  # postponed games leave an extra row with team 0
@@ -74,7 +67,7 @@ def trim(histories, raw_games, raw_box):
     box["is_home"] = box.home == 1
     box = box[["game_id", "team_id", "is_home", *BOX_COLUMNS.values()]]
 
-    # source error, since Memphis won 91-90
+    # source error, since memphis won 91-90
     games.loc[games.game_id == "0021000028", "away_pts"] = 91
     box.loc[(box.game_id == "0021000028") & ~box.is_home, "pts"] = 91
 
@@ -82,48 +75,48 @@ def trim(histories, raw_games, raw_box):
     box = box.astype({c: int for c in BOX_COLUMNS.values()})  # fails if a stat is missing
     return teams, games, box
 
-
 def check(teams, games, box):
     assert len(teams) == 30 and teams.abbreviation.is_unique
     assert games.game_id.is_unique and (games.home_pts != games.away_pts).all()
     assert set(games.home_team_id) | set(games.away_team_id) <= set(teams.team_id)
     # one home row and one away row per game
     assert len(box) == 2 * len(games)
+
     for side, is_home in (("home", True), ("away", False)):
         merged = games.merge(
             box[box.is_home == is_home],
             left_on = ["game_id", f"{side}_team_id"],
             right_on = ["game_id", "team_id"],
-            validate = "one_to_one",
-        )
+            validate = "one_to_one")
         assert len(merged) == len(games) and (merged.pts == merged[f"{side}_pts"]).all()
-
 
 def upload():
     api = HfApi(token = os.environ["HF_TOKEN"])
     repo = f"{api.whoami()['name']}/nba-ai-and-prediction-project"
     api.create_repo(repo, repo_type = "dataset", private = True, exist_ok = True)
+
     # exist_ok skips the private flag on an existing repo
     if not api.dataset_info(repo).private:
         raise SystemExit(f"{repo} is public, not uploading")
+
     api.upload_folder(
         folder_path = OUT,
         repo_id = repo,
         repo_type = "dataset",
         allow_patterns = "*.parquet",
-        commit_message = "upload data using huggingface_hub",
-    )
+        commit_message = "upload data using huggingface_hub")
     print("uploaded to", repo)
-
 
 if __name__ == "__main__":
     load_dotenv()
     tables = trim(read("TeamHistories.csv"), read("Games.csv"), read("TeamStatistics.csv"))
     check(*tables)
     OUT.mkdir(exist_ok = True)
+
     for name, table in zip(("teams", "games", "team_box"), tables, strict = True):
         table.to_parquet(OUT / f"{name}.parquet", index = False)
         print(f"{name}: {len(table)} rows")
+
     games = tables[1]
     print(games.groupby("season").size().to_string())
     print("newest game:", games.game_date.max())

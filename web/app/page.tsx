@@ -9,7 +9,7 @@ import {
   QUESTIONS_PER_USER,
   readQuestionsUsed,
   useQuestionsUsed,
-  writeQuestionsUsed,
+  writeQuestionsUsed
 } from "./quota";
 
 type Message = {
@@ -22,9 +22,9 @@ type Message = {
 const MAX_CHARS = 20_000; // same as MAX_CHARS in api/main.py
 
 const SUGGESTIONS = [
-  "What is the Warriors' win percentage this season?",
-  "What does net rating tell me?",
-  "Who has the best defense this season?",
+  "Will the Knicks win their next game?",
+  "What's the Warriors' win percentage this season?",
+  "Latest news on the Lakers?"
 ];
 
 const ICONS = {
@@ -36,7 +36,7 @@ const ICONS = {
     "M5 15V6.5A1.5 1.5 0 0 1 6.5 5H15",
   redo: "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6",
   check: "M5 12.5l4.5 4.5L19 7.5",
-  plus: "M12 5v14M5 12h14",
+  plus: "M12 5v14M5 12h14"
 };
 
 function Icon({ name }: { name: keyof typeof ICONS }) {
@@ -49,15 +49,18 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
     } catch {
       return;
     }
+
     setCopied(true);
     setTimeout(() => setCopied(false), 1400);
   }
+
   return (
     <button type="button" className="cb-act" onClick={copy}>
       <Icon name={copied ? "check" : "copy"} />
@@ -82,10 +85,10 @@ export default function Home() {
   const locked = questionsLeft === 0 && !busy;
   const empty = messages.length === 0;
 
-  // wake the API early
+  // wake the api early
   useEffect(() => {
     fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/health`)
-      .then((res) => setServer(res.ok ? "online" : "offline"))
+      .then((response) => setServer(response.ok ? "online" : "offline"))
       .catch(() => setServer("offline"));
     accessToken().catch(console.error); // sign in early
   }, []);
@@ -94,19 +97,24 @@ export default function Home() {
     if (follow.current) log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [messages, busy]);
 
-  // keep the page above the keyboard, since iPhones do not shrink it
+  // keep the page above the keyboard, since iphones do not shrink it
   useEffect(() => {
     const view = window.visualViewport;
+
     if (!view) return;
+
     const fit = () => {
       if (!page.current || view.scale > 1.01) return; // pinch zoom
+
       page.current.style.height = `${view.height}px`;
       page.current.style.top = `${view.offsetTop}px`;
+
       if (follow.current && !empty) log.current?.scrollTo({ top: log.current.scrollHeight });
     };
     fit();
     view.addEventListener("resize", fit);
     view.addEventListener("scroll", fit);
+
     return () => {
       view.removeEventListener("resize", fit);
       view.removeEventListener("scroll", fit);
@@ -115,6 +123,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!box.current) return;
+
     box.current.style.height = "auto";
     box.current.style.height = `${Math.min(box.current.scrollHeight, 160)}px`;
   }, [input]);
@@ -123,7 +132,9 @@ export default function Home() {
     const controller = new AbortController();
     request.current = controller;
     follow.current = true;
+
     if (countIt) writeQuestionsUsed(readQuestionsUsed() + 1);
+
     setBusy(true);
     let reply = "";
     let status: Message["status"];
@@ -131,52 +142,69 @@ export default function Home() {
     const show = () =>
       setMessages([...history, { role: "assistant", content: reply, status, problem }]);
     show();
+
     try {
       const token = await accessToken().catch((e) => {
         problem = "Could not start a session. Reload the page.";
         throw e;
       });
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/chat`, {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           messages: history
             .filter((m) => m.content)
             .slice(-6) // saves tokens
-            .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_CHARS) })),
+            .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_CHARS) }))
         }),
-        signal: controller.signal,
+        signal: controller.signal
       });
-      const questionsLeft = res.headers.get("X-Questions-Left"); // the real count
+      const questionsLeft = response.headers.get("X-Questions-Left"); // the real count
+
       if (questionsLeft !== null) writeQuestionsUsed(QUESTIONS_PER_USER - Number(questionsLeft));
-      if (res.status === 429 || res.status === 401) problem = (await res.json()).detail;
-      // a stopped Modal app
-      if (res.status === 404 || res.status >= 502) throw new TypeError("API is offline");
-      if (!res.ok || !res.body) throw new Error(`API returned ${res.status}`);
+
+      if (response.status === 429 || response.status === 401)
+        problem = (await response.json()).detail;
+
+      // a stopped modal app
+      if (response.status === 404 || response.status >= 502) throw new TypeError("API is offline");
+
+      if (!response.ok || !response.body) throw new Error(`API returned ${response.status}`);
+
       setServer("online");
-      const reader = res.body.getReader();
+      const reader = response.body.getReader();
       const decoder = new TextDecoder();
+
       while (true) {
         const { done, value } = await reader.read();
+
         if (done) break;
+
         reply += decoder.decode(value, { stream: true });
+
         if (request.current === controller) show();
       }
+
       if (!reply) throw new Error("Empty reply");
     } catch (e) {
       status = controller.signal.aborted ? "stopped" : "error";
+
       if (status === "error") {
         console.error(e);
-        // fetch throws TypeError when the API is unreachable
+
+        // fetch throws TypeError when the api is unreachable
         if (e instanceof TypeError && !reply && !problem) {
           problem = "The assistant is offline right now. Try again later.";
           setServer("offline");
         }
+
         // a failed question is free
         if (countIt && !reply) writeQuestionsUsed(readQuestionsUsed() - 1);
       }
     }
+
     if (request.current !== controller) return; // "New chat" was pressed
+
     show();
     setBusy(false);
     box.current?.focus({ preventScroll: true });
@@ -184,13 +212,16 @@ export default function Home() {
 
   function send(text: string) {
     const content = text.trim();
+
     if (!content || busy || readQuestionsUsed() >= QUESTIONS_PER_USER) return;
+
     setInput("");
     run([...messages, { role: "user", content }], true);
   }
 
   function retry() {
     if (busy || locked) return;
+
     // only count it if the first try was free
     run(messages.slice(0, -1), !messages.at(-1)?.content);
   }
@@ -258,8 +289,8 @@ export default function Home() {
         aria-live="polite"
         aria-busy={busy}
         onScroll={(e) => {
-          const el = e.currentTarget;
-          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+          const element = e.currentTarget;
+          follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 140;
         }}
       >
         {empty && (
@@ -269,8 +300,8 @@ export default function Home() {
             <p>
               {locked
                 ? "Daily limit reached. Back online tomorrow."
-                : "Team questions only: matchups, stats, predictions, and news. " +
-                  "Player questions are not covered."}
+                : "Team questions only: predictions, matchups, stats, and news. " +
+                  "Questions about players are not currently covered."}
             </p>
             <div className="cb-chips">
               {SUGGESTIONS.map((s) => (
@@ -298,8 +329,10 @@ export default function Home() {
                   </div>
                 </div>
               );
+
             const last = i === messages.length - 1;
             const streaming = busy && last;
+
             return (
               <div key={i} className={`cb-msg bot ${m.status === "error" ? "err" : ""}`}>
                 <div className="cb-avatar sm" />
@@ -307,9 +340,9 @@ export default function Home() {
                   <span className="sr-only">Courtside: </span>
                   {m.content ? (
                     <div className="cb-prose">
-                      {/* no images: a reply could use one to send data to another site */}
                       <Markdown
                         remarkPlugins={[remarkGfm]}
+                        // no images: a reply could use one to send data to another site
                         disallowedElements={["img"]}
                         components={{
                           // a new tab, so the chat is kept
@@ -317,7 +350,7 @@ export default function Home() {
                             <a href={href} target="_blank" rel="noopener noreferrer">
                               {children}
                             </a>
-                          ),
+                          )
                         }}
                       >
                         {m.content}

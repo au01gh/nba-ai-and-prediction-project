@@ -1,11 +1,9 @@
-"""checks rubric picking and scoring
+# checks rubric picking and scoring
+#
+# run from evals/ with: ../api/.venv/bin/python -m tests.test_rubric_eval
 
-run from evals/ with: ../api/.venv/bin/python -m tests.test_rubric_eval
-"""
-
-import sys
 from pathlib import Path
-
+import sys
 import yaml
 
 EVALS = Path(__file__).resolve().parent.parent
@@ -16,14 +14,11 @@ from rubric_eval import criteria_for, score
 rubrics = yaml.safe_load((EVALS / "rubric-eval" / "rubrics.yaml").read_text())
 questions = {q["id"]: q for q in yaml.safe_load((EVALS / "questions.yaml").read_text())}
 
-
 def sets(qid):
     return {c["criterion"] for c in criteria_for(questions[qid], rubrics)}
 
-
 def names(*set_names):
     return {c["criterion"] for n in set_names for c in rubrics["sets"][n]}
-
 
 # every question gets criteria
 assert all(criteria_for(q, rubrics) for q in questions.values())

@@ -2,4 +2,4 @@ line-length = 100
 src = ["api", "data"]
 
 [lint]
-select = ["I", "W", "SIM"]
+select = ["W", "SIM"]

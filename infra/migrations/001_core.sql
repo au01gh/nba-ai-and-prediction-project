@@ -35,7 +35,7 @@ create table schedule (
 create index on games (game_date);
 create index on team_box (team_id);
 
--- blocks Supabase's public API
+-- blocks supabase's public api
 alter table teams enable row level security;
 alter table games enable row level security;
 alter table team_box enable row level security;

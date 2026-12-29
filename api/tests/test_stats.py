@@ -1,7 +1,6 @@
-"""checks get_team_stats against basketball-reference
-
-run from api/ with: python -m tests.test_stats
-"""
+# checks get_team_stats against basketball-reference
+#
+# run from api/ with: python -m tests.test_stats
 
 from dotenv import load_dotenv
 
@@ -9,15 +8,15 @@ load_dotenv()
 
 from tools.stats import find_team, get_compare_teams, get_team_stats
 
-
 def check(got, wins, losses, pts = None, opp_pts = None, expected = None):
     assert (got["wins"], got["losses"]) == (wins, losses), got
+
     if pts is not None:
         got_pts = (got["points_scored_per_game"], got["points_allowed_per_game"])
         assert got_pts == (pts, opp_pts), got
+
     if expected is not None:
         assert round(got["expected_wins"]) == expected, got
-
 
 # season records
 check(get_team_stats("Warriors", "2015-16"), 73, 9, 114.9, 104.1, 65)
@@ -32,7 +31,7 @@ gap = get_compare_teams("Warriors", "Spurs", "2015-16")
 assert (gap["better_record"], gap["games_ahead"], gap["win_pct_gap"]) == (
     "Golden State Warriors",
     6.0,
-    0.073,
+    0.073
 ), gap
 assert gap["teams"][0]["point_differential_per_game"] == 10.8, gap
 assert gap["points_allowed_gap"]["fewer"] == "San Antonio Spurs", gap
@@ -44,9 +43,10 @@ for name, abbreviation in [
     ("dubs", "GSW"),
     ("Golden State", "GSW"),
     ("Sixers", "PHI"),
-    ("Trail Blazers", "POR"),
+    ("Trail Blazers", "POR")
 ]:
     assert find_team(name)["abbreviation"] == abbreviation, name
+
 for bad in ("Los Angeles", "Seattle", 5):
     try:
         find_team(bad)

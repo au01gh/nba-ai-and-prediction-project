@@ -1,36 +1,33 @@
-"""checks get_nba_news with a fake Exa
+# checks get_nba_news with a fake exa
+#
+# run from api/ with: python -m tests.test_news
 
-run from api/ with: python -m tests.test_news
-"""
-
-import json
 from datetime import date, timedelta
 from types import SimpleNamespace as NS
-
-import agent
 from tools import news
+import json
+import agent
 
 news.find_team = lambda team: {"name": "Golden State Warriors"}
 sent = []
 
-
 def fake_exa(results = (), error = None):
     def search(query, **kwargs):
         sent.append({"query": query, **kwargs})
+
         if error:
             raise error
+
         return NS(results = results)
 
     news.Exa = lambda **kwargs: NS(search = search)
-
 
 # long articles are cut and missing fields are fine
 long = NS(
     title = "t" * 500,
     url = "https://example.com/" + "u" * 100,
     published_date = "2026-12-19T00:00:59.000Z",
-    highlights = ["a" * 2000, "b" * 2000],
-)
+    highlights = ["a" * 2000, "b" * 2000])
 empty = NS(title = None, url = "https://example.com", published_date = None, highlights = None)
 fake_exa([long] * 4 + [empty])
 result = news.get_nba_news("Warriors", "injuries")
@@ -40,7 +37,7 @@ assert result["articles"][4] == {
     "title": "",
     "url": "https://example.com",
     "date": "",
-    "snippet": "",
+    "snippet": ""
 }
 assert sent[0]["query"] == "Golden State Warriors NBA news injuries", sent
 assert sent[0]["start_published_date"] == (date.today() - timedelta(days = 14)).isoformat(), sent
@@ -53,4 +50,5 @@ for error in (ValueError("status code 402: secret detail"), ConnectionError("sec
     fake_exa(error = error)
     failed = agent.run_tool("get_nba_news", '{"team": "Warriors", "topic": "general"}')
     assert failed == {"error": "News search is unavailable right now."}, failed
+
 print("ok")

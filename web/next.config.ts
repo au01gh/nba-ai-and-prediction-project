@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // keep Next.js from editing AGENTS.md
+  // keep next.js from editing AGENTS.md
   agentRules: false,
   experimental: { agentUpgrade: false },
   cacheComponents: true,
@@ -10,10 +10,10 @@ const nextConfig: NextConfig = {
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
+        as: "*.css"
+      }
+    }
+  }
 };
 
 export default nextConfig;
