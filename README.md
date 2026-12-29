@@ -177,6 +177,7 @@ Note: there are only 4 news questions (due to limits), so one bad answer moves t
 
 - Players, including injuries in the predictions
 - Playoffs, the Play-In, and NBA Cup games
+- Recap search with fastembed
 
 ## Reference Links
 
