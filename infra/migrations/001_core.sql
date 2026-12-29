@@ -1,4 +1,4 @@
--- Core tables. Run as nba_writer (NBA_WRITE_DATABASE_URL), which owns them.
+-- core tables, run as nba_writer
 create table teams (
   team_id int primary key,
   name text not null,
@@ -35,7 +35,7 @@ create table schedule (
 create index on games (game_date);
 create index on team_box (team_id);
 
--- No policies, so Supabase's public API cannot read these. The owner still can.
+-- blocks Supabase's public API
 alter table teams enable row level security;
 alter table games enable row level security;
 alter table team_box enable row level security;

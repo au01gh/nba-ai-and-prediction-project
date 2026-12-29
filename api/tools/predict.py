@@ -1,8 +1,4 @@
-"""get_game_prediction, get_outlook and get_model_info: the win model from Step 6.
-
-The model lives in the private Hugging Face repo and is loaded once per server start. The
-inputs come from data/features.py, the same code that built the training data.
-"""
+"""predictions from the win model"""
 
 import json
 import os
@@ -18,12 +14,12 @@ from huggingface_hub import hf_hub_download
 from db import query
 from tools.stats import all_teams, find_team
 
-# Local runs find features.py in data/. On Modal it is copied next to main.py (modal_app.py).
+# modal copies features.py next to main.py
 sys.path.append(str(Path(__file__).resolve().parents[2] / "data"))
-from features import FEATURES, build_features  # noqa: E402
+from features import FEATURES, build_features
 
 REPO = "au01hf/nba-ai-and-prediction-project"
-# To use a retrained model, change this to its Hugging Face version and deploy (Step 6g).
+# the Hugging Face version of the model in use
 REVISION = "446ded09c209e185e60c4ff4909767e1846e89f3"
 LABELS = {
     "win_pct": "season win percentage",
@@ -34,8 +30,8 @@ LABELS = {
 }
 CAVEAT = "An estimate from team results only. It does not know about injuries or lineups."
 
-TEAM = {"type": "string", "description": "Team name, nickname or abbreviation"}
-PREDICTION_TOOL = {
+TEAM = {"type": "string", "description": "Team name, nickname, or abbreviation"}
+GAME_PREDICTION_TOOL = {
     "type": "function",
     "function": {
         "name": "get_game_prediction",
@@ -98,7 +94,7 @@ MODEL_INFO_TOOL = {
 
 
 def download(name):
-    return hf_hub_download(REPO, name, revision=REVISION, token=os.environ.get("HF_TOKEN"))
+    return hf_hub_download(REPO, name, revision = REVISION, token = os.environ.get("HF_TOKEN"))
 
 
 @cache
@@ -113,8 +109,8 @@ def metrics():
     return json.loads(Path(download("metrics.json")).read_text())
 
 
-def season_games(season=None):
-    """Every game of one season, the current one by default, with the columns features need."""
+def season_games(season = None):
+    """every game of one season"""
     return query(
         """
         select game_id, game_date, season, home_team_id, away_team_id, home_pts, away_pts
@@ -125,18 +121,15 @@ def season_games(season=None):
 
 
 def season_schedule():
-    """Dates of every scheduled game this season, played or not, to count rest days."""
+    """dates of every scheduled game this season"""
     return query("select game_date, home_team_id, away_team_id from schedule")
 
 
-def chance(games, schedule, home, away, game_date, rest=None):
-    """The model's inputs and home win chance for a game that has not been played yet.
-
-    rest can replace either team's days of rest, like {"home": 0}, for a what-if.
-    """
+def chance(games, schedule, home, away, game_date, rest = None):
+    """the model's inputs and home win chance for a game not played yet"""
     season = max(g["season"] for g in games)
     upcoming = {
-        "game_id": "upcoming",  # sorts after real ids, so it never counts for its own inputs
+        "game_id": "upcoming",  # sorts after real ids
         "game_date": game_date,
         "season": season,
         "home_team_id": home["team_id"],
@@ -144,8 +137,7 @@ def chance(games, schedule, home, away, game_date, rest=None):
         "home_pts": None,
         "away_pts": None,
     }
-    # Only earlier days: a game already played on this day must not feed its own inputs.
-    # Each team's inputs come from its own games, so the other teams' games can be skipped.
+    # only earlier days, so a game never feeds its own inputs
     ids = (home["team_id"], away["team_id"])
     played = [
         g
@@ -158,7 +150,7 @@ def chance(games, schedule, home, away, game_date, rest=None):
     if not rows:
         raise ValueError("Both teams need 5 games this season before the model can predict.")
     row = rows[0]
-    # Rest counts from the team's last game on the schedule, even one not played yet.
+    # rest counts from the last scheduled game
     for side, team in (("home", home), ("away", away)):
         before = [
             s["game_date"]
@@ -173,18 +165,19 @@ def chance(games, schedule, home, away, game_date, rest=None):
             if not 0 <= int(days) <= 30:
                 raise ValueError("Rest days must be between 0 and 30.")
             row[f"{side}_rest_days"] = int(days)
-    matrix = xgb.DMatrix([[row[f] for f in FEATURES]], feature_names=FEATURES)
-    # Training stopped early, and the trees added after the best round must not be used.
+    matrix = xgb.DMatrix([[row[f] for f in FEATURES]], feature_names = FEATURES)
+    # skip the trees added after the best round
     trees = (0, int(model().attr("best_iteration")) + 1)
-    prob = float(model().predict(matrix, iteration_range=trees)[0])
-    # Contributions are in the model's own units. The last one is the starting point, not an input.
-    pushes = model().predict(matrix, pred_contribs=True, iteration_range=trees)[0][: len(FEATURES)]
+    prob = float(model().predict(matrix, iteration_range = trees)[0])
+    # the last contribution is the starting point, not an input
+    pushes = model().predict(matrix, pred_contribs = True, iteration_range = trees)
+    pushes = pushes[0][: len(FEATURES)]
     return row, prob, pushes
 
 
 def drivers(row, pushes, home, away):
-    """The 3 inputs that moved the chance most, described as pushes, not causes."""
-    top = sorted(zip(FEATURES, pushes, strict=True), key=lambda p: -abs(p[1]))[:3]
+    """the 3 inputs that moved the chance most"""
+    top = sorted(zip(FEATURES, pushes, strict = True), key = lambda p: -abs(p[1]))[:3]
     return [
         {
             "input": f"{(home if name.startswith('home') else away)['name']} "
@@ -200,7 +193,7 @@ def today():
     return datetime.now(ZoneInfo("America/New_York")).date()
 
 
-def get_game_prediction(home, away, game_date=None, home_rest_days=None, away_rest_days=None):
+def get_game_prediction(home, away, game_date = None, home_rest_days = None, away_rest_days = None):
     h, a = find_team(home), find_team(away)
     if h["team_id"] == a["team_id"]:
         raise ValueError("Pick two different teams.")
@@ -218,7 +211,7 @@ def get_game_prediction(home, away, game_date=None, home_rest_days=None, away_re
         game_date = date.fromisoformat(str(game_date))
     games, schedule = season_games(), season_schedule()
     rest = {"home": home_rest_days, "away": away_rest_days}
-    # A what-if goes in the main fields: the model reads those and skipped a side field.
+    # the model skips a side field, so a what-if goes in the main ones
     row, prob, pushes = chance(games, schedule, h, a, game_date, rest)
     result = {
         "home": h["name"],
@@ -242,8 +235,8 @@ def get_game_prediction(home, away, game_date=None, home_rest_days=None, away_re
 
 
 def at_least(probs):
-    """Chance of winning at least k games, for k = 0 to len(probs). Each game counts on its own."""
-    exactly = [1.0]  # chance of exactly 0 wins before any game
+    """chance of winning at least k games, for k = 0 to len(probs)"""
+    exactly = [1.0]  # chance of 0 wins before any game
     for p in probs:
         exactly = [
             (exactly[k] if k < len(exactly) else 0) * (1 - p) + (exactly[k - 1] if k else 0) * p
@@ -252,7 +245,7 @@ def at_least(probs):
     return [sum(exactly[k:]) for k in range(len(exactly))]
 
 
-def get_outlook(team, n=None):
+def get_outlook(team, n = None):
     t, n = find_team(team), 5 if n is None else int(n)
     if not 1 <= n <= 10:
         raise ValueError("n must be between 1 and 10.")

@@ -1,18 +1,17 @@
 import { useSyncExternalStore } from "react";
 
-export const DAILY_LIMIT = 5; // keep equal to per_user_per_day in api/limits.yaml
+export const QUESTIONS_PER_USER = 5; // same as questions_per_user in api/limits.yaml
 
-// The API enforces the limit and sends the real count; this copy only drives the display.
-const KEY = "courtside-quota";
-const CHANGED = "courtside-quota-changed";
+const QUOTA_KEY = "courtside-quota";
+const QUOTA_CHANGED = "courtside-quota-changed";
 let memory = ""; // used when localStorage is blocked
 
 const today = () => new Date().toDateString();
 
-export function readUsed(): number {
+export function readQuestionsUsed(): number {
   let raw = memory;
   try {
-    raw = localStorage.getItem(KEY) ?? memory;
+    raw = localStorage.getItem(QUOTA_KEY) ?? memory;
   } catch {}
   try {
     const saved = JSON.parse(raw);
@@ -21,23 +20,23 @@ export function readUsed(): number {
   return 0;
 }
 
-export function writeUsed(used: number) {
-  memory = JSON.stringify({ day: today(), used: Math.max(0, used) });
+export function writeQuestionsUsed(questionsUsed: number) {
+  memory = JSON.stringify({ day: today(), used: Math.max(0, questionsUsed) });
   try {
-    localStorage.setItem(KEY, memory);
+    localStorage.setItem(QUOTA_KEY, memory);
   } catch {}
-  window.dispatchEvent(new Event(CHANGED));
+  window.dispatchEvent(new Event(QUOTA_CHANGED));
 }
 
 function subscribe(update: () => void) {
   window.addEventListener("storage", update); // other tabs
-  window.addEventListener(CHANGED, update);
+  window.addEventListener(QUOTA_CHANGED, update);
   const timer = setInterval(update, 20_000); // midnight reset
   return () => {
     window.removeEventListener("storage", update);
-    window.removeEventListener(CHANGED, update);
+    window.removeEventListener(QUOTA_CHANGED, update);
     clearInterval(timer);
   };
 }
 
-export const useUsed = () => useSyncExternalStore(subscribe, readUsed, () => 0);
+export const useQuestionsUsed = () => useSyncExternalStore(subscribe, readQuestionsUsed, () => 0);

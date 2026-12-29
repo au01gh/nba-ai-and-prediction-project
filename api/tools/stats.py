@@ -1,11 +1,11 @@
-"""get_team_stats: one team's record and scoring in one regular season, with optional filters."""
+"""one team's record and scoring in one regular season"""
 
 import re
 from functools import cache
 
 from db import query
 
-# Nicknames people use that are not part of the official name.
+# nicknames outside the official name
 ALIASES = {
     "sixers": "phi",
     "philly": "phi",
@@ -21,7 +21,7 @@ ALIASES = {
     "la lakers": "lal",
 }
 
-STATS_TOOL = {
+TEAM_STATS_TOOL = {
     "type": "function",
     "function": {
         "name": "get_team_stats",
@@ -36,7 +36,7 @@ STATS_TOOL = {
             "properties": {
                 "team": {
                     "type": "string",
-                    "description": "Team name, nickname or abbreviation, e.g. Warriors or GSW",
+                    "description": "Team name, nickname, or abbreviation, e.g. Warriors or GSW",
                 },
                 "season": {
                     "type": "string",
@@ -68,8 +68,8 @@ STATS_TOOL = {
     },
 }
 
-# The model sends null to mean "not set", and Groq rejects null unless the type allows it.
-for name, setting in STATS_TOOL["function"]["parameters"]["properties"].items():
+# the model sends null to mean "not set"
+for name, setting in TEAM_STATS_TOOL["function"]["parameters"]["properties"].items():
     if name != "team":
         setting["type"] = [setting["type"], "null"]
         if "enum" in setting:
@@ -82,9 +82,9 @@ with s as (
   select g.game_date,
          g.home_team_id = %(team)s as is_home,
          case when g.home_team_id = %(team)s then g.away_team_id else g.home_team_id end as opp,
-         case when g.home_team_id = %(team)s then g.home_pts else g.away_pts end as pf,
-         case when g.home_team_id = %(team)s then g.away_pts else g.home_pts end as pa,
-         g.game_date - lag(g.game_date) over (order by g.game_date) as rest
+         case when g.home_team_id = %(team)s then g.home_pts else g.away_pts end as pts,
+         case when g.home_team_id = %(team)s then g.away_pts else g.home_pts end as opp_pts,
+         g.game_date - lag(g.game_date) over (order by g.game_date) - 1 as rest_days
   from games g
   where g.season = (select season from s) and %(team)s in (g.home_team_id, g.away_team_id)
 ), defense as (
@@ -102,9 +102,9 @@ with s as (
 )
 select (select season from s) as season,
        count(*) as games,
-       count(*) filter (where pf > pa) as wins,
-       count(*) filter (where pf < pa) as losses,
-       avg(pf)::float as pf, avg(pa)::float as pa,
+       count(*) filter (where pts > opp_pts) as wins,
+       count(*) filter (where pts < opp_pts) as losses,
+       avg(pts)::float as pts, avg(opp_pts)::float as opp_pts,
        min(game_date) as first_game, max(game_date) as last_game
 from picked
 """
@@ -112,7 +112,7 @@ from picked
 
 @cache
 def all_teams():
-    """The 30 teams, read once per server start."""
+    """the 30 teams, read once per server start"""
     return query("select team_id, name, abbreviation from teams")
 
 
@@ -134,7 +134,7 @@ def find_team(name):
 
 def season_label(season):
     if season is None:
-        return None  # the stats query picks the newest season
+        return None  # the newest season
     m = re.fullmatch(r"\s*(\d{4})\s*[-/]\s*(\d{2}|\d{4})\s*", str(season))
     if not m:
         raise ValueError(f"Season '{season}' should look like 2025-26.")
@@ -144,12 +144,12 @@ def season_label(season):
 
 def get_team_stats(
     team,
-    season=None,
-    last_n=None,
-    venue=None,
-    close_games=False,
-    back_to_back=False,
-    vs_top_defenses=None,
+    season = None,
+    last_n = None,
+    venue = None,
+    close_games = False,
+    back_to_back = False,
+    vs_top_defenses = None,
 ):
     t = find_team(team)
     season = season_label(season)
@@ -159,20 +159,20 @@ def get_team_stats(
             raise ValueError("venue must be home or away.")
         where.append("tg.is_home" if venue == "home" else "not tg.is_home")
     if close_games:
-        where.append("abs(tg.pf - tg.pa) <= 5")
+        where.append("abs(tg.pts - tg.opp_pts) <= 5")
     if back_to_back:
-        where.append("tg.rest = 1")
+        where.append("tg.rest_days = 0")
     if vs_top_defenses is not None:
         if not 1 <= int(vs_top_defenses) <= 29:
             raise ValueError("vs_top_defenses must be between 1 and 29.")
-        where.append("d.rk <= %(top)s")
-        params["top"] = int(vs_top_defenses)
+        where.append("d.rk <= %(vs_top_defenses)s")
+        params["vs_top_defenses"] = int(vs_top_defenses)
     if last_n is not None:
         if not 1 <= int(last_n) <= 82:
             raise ValueError("last_n must be between 1 and 82.")
         params["last_n"] = int(last_n)
 
-    row = query(SQL.format(where=" and ".join(where)), params)[0]
+    row = query(SQL.format(where = " and ".join(where)), params)[0]
     filters = {
         k: v
         for k, v in {
@@ -188,23 +188,23 @@ def get_team_stats(
     if not row["games"]:
         note = "No games match. The season may not have started or the filters are too narrow."
         return {**result, "note": note}
-    pf, pa, games = row["pf"], row["pa"], row["games"]
-    expected = games * pf**13.91 / (pf**13.91 + pa**13.91)  # basketball-reference's exponent
+    pts, opp_pts, games = row["pts"], row["opp_pts"], row["games"]
+    expected = games * pts**13.91 / (pts**13.91 + opp_pts**13.91)  # basketball-reference's exponent
     return {
         **result,
         "wins": row["wins"],
         "losses": row["losses"],
         "win_pct": round(row["wins"] / games, 3),
-        "points_scored_per_game": round(pf, 1),
-        "points_allowed_per_game": round(pa, 1),
-        "point_differential_per_game": round(pf - pa, 1),
+        "points_scored_per_game": round(pts, 1),
+        "points_allowed_per_game": round(opp_pts, 1),
+        "point_differential_per_game": round(pts - opp_pts, 1),
         "expected_wins": round(expected, 1),
         "first_game": row["first_game"].isoformat(),
         "last_game": row["last_game"].isoformat(),
     }
 
 
-COMPARE_TOOL = {
+COMPARE_TEAMS_TOOL = {
     "type": "function",
     "function": {
         "name": "get_compare_teams",
@@ -222,7 +222,7 @@ COMPARE_TOOL = {
                 "team_b": {"type": "string", "description": "Second team"},
                 **{
                     k: v
-                    for k, v in STATS_TOOL["function"]["parameters"]["properties"].items()
+                    for k, v in TEAM_STATS_TOOL["function"]["parameters"]["properties"].items()
                     if k != "team"
                 },
             },
@@ -233,7 +233,7 @@ COMPARE_TOOL = {
 
 
 def head_to_head(team_a, team_b, season):
-    """The games two teams played against each other, newest first."""
+    """games between two teams, newest first"""
     a, b = find_team(team_a), find_team(team_b)
     names = {t["team_id"]: t["name"] for t in (a, b)}
     games = query(
@@ -255,17 +255,17 @@ def head_to_head(team_a, team_b, season):
                 "winner": winner,
                 "score": f"{max(g['home_pts'], g['away_pts'])}-{min(g['home_pts'], g['away_pts'])}",
             }
-            for g, winner in zip(games, winners, strict=True)
+            for g, winner in zip(games, winners, strict = True)
         ],
     }
 
 
-def get_compare_teams(team_a, team_b, season=None, **filters):
+def get_compare_teams(team_a, team_b, season = None, **filters):
     a = get_team_stats(team_a, season, **filters)
     b = get_team_stats(team_b, season, **filters)
     if not a["games"] or not b["games"]:
         return {"teams": [a, b], "note": "One of the teams has no games that match."}
-    # Standings math: half a game for every win or loss the leader is ahead by.
+    # half a game for every win or loss ahead
     ahead = ((a["wins"] - b["wins"]) + (b["losses"] - a["losses"])) / 2
     leader, other = (a, b) if ahead >= 0 else (b, a)
     return {
@@ -274,11 +274,11 @@ def get_compare_teams(team_a, team_b, season=None, **filters):
         "games_ahead": abs(ahead),
         "win_pct_gap": round(abs(a["win_pct"] - b["win_pct"]), 3),
         "points_scored_gap": {
-            "more": max(a, b, key=lambda t: t["points_scored_per_game"])["team"],
+            "more": max(a, b, key = lambda t: t["points_scored_per_game"])["team"],
             "by": round(abs(a["points_scored_per_game"] - b["points_scored_per_game"]), 1),
         },
         "points_allowed_gap": {
-            "fewer": min(a, b, key=lambda t: t["points_allowed_per_game"])["team"],
+            "fewer": min(a, b, key = lambda t: t["points_allowed_per_game"])["team"],
             "by": round(abs(a["points_allowed_per_game"] - b["points_allowed_per_game"]), 1),
         },
         "head_to_head": head_to_head(team_a, team_b, a["season"]),

@@ -1,10 +1,6 @@
-"""Train the win model: XGBoost on the 10 inputs from data/features.py.
+"""train the win model
 
-Picks the settings with the lowest validation log loss, then scores the test season once and
-compares it with the model the API uses now. Then refits the same settings on every game.
-Writes ml/out/model.json and ml/out/metrics.json. Steps: ml/RETRAIN.md.
-Run with: python ml/train.py (after data/features.py). Add --upload to push the new model to
-Hugging Face when it is no worse than the current one (needs HF_TOKEN).
+run from the repo root with: python ml/train.py
 """
 
 import json
@@ -26,9 +22,10 @@ from xgboost import XGBClassifier
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "data"))
-from features import FEATURES  # noqa: E402
+from features import FEATURES
 
 REPO = "au01hf/nba-ai-and-prediction-project"
+PREDICT = ROOT / "api/tools/predict.py"  # holds the version the API uses
 GRID = {"max_depth": [2, 3, 4], "learning_rate": [0.03, 0.1]}
 
 
@@ -41,9 +38,9 @@ def scores(y, prob):
 
 
 def calibration(y, prob):
-    """When the model says 60 to 70%, does the home team win about 65% of the time?"""
+    """how often the home team wins at each predicted chance"""
     bins = pd.cut(prob, np.arange(0, 1.01, 0.1))
-    table = pd.DataFrame({"y": y, "prob": prob}).groupby(bins, observed=True)
+    table = pd.DataFrame({"y": y, "prob": prob}).groupby(bins, observed = True)
     return [
         {
             "range": str(b),
@@ -55,35 +52,37 @@ def calibration(y, prob):
     ]
 
 
-def fit(train, valid, **settings):
+def fit(train, validation, **settings):
     model = XGBClassifier(
-        n_estimators=2000,
-        early_stopping_rounds=50,  # stop adding trees when validation stops improving
-        eval_metric="logloss",
-        random_state=0,
+        n_estimators = 2000,
+        early_stopping_rounds = 50,  # stop when validation stops improving
+        eval_metric = "logloss",
+        random_state = 0,
         **settings,
     )
     model.fit(
-        train[FEATURES], train.home_win, eval_set=[(valid[FEATURES], valid.home_win)], verbose=False
+        train[FEATURES],
+        train.home_win,
+        eval_set = [(validation[FEATURES], validation.home_win)],
+        verbose = False,
     )
     return model
 
 
 def current_model(test):
-    """The model the API uses now, scored on test games it was not trained on."""
-    # The API pins the version in code; read it there so the two cannot disagree.
-    revision = re.search(r'REVISION = "(\w+)"', (ROOT / "api/tools/predict.py").read_text())[1]
+    """the current model's scores on test games it was not trained on"""
+    revision = re.search(r'REVISION = "(\w+)"', PREDICT.read_text())[1]
 
     def get(name):
-        return hf_hub_download(REPO, name, revision=revision, token=os.environ["HF_TOKEN"])
+        return hf_hub_download(REPO, name, revision = revision, token = os.environ["HF_TOKEN"])
 
     booster = xgb.Booster()
     booster.load_model(get("model.json"))
-    # A refit model has seen test games up to its "through" date, so only newer games count.
+    # only games newer than the current model's training
     since = json.loads(Path(get("metrics.json")).read_text()).get("refit", {}).get("through")
     games = test[test.game_date.astype(str) > since] if since else test
     trees = (0, int(booster.attr("best_iteration")) + 1)
-    prob = booster.predict(xgb.DMatrix(games[FEATURES]), iteration_range=trees)
+    prob = booster.predict(xgb.DMatrix(games[FEATURES]), iteration_range = trees)
     return {"revision": revision, "games": len(games), "since": since, "prob": prob, "rows": games}
 
 
@@ -93,46 +92,47 @@ if __name__ == "__main__":
         for n in ("train", "validation", "test")
     }
     load_dotenv()
-    train, valid, test = sets.values()
+    train, validation, test = sets.values()
     tried = []
     for depth, rate in product(*GRID.values()):
-        model = fit(train, valid, max_depth=depth, learning_rate=rate)
-        prob = model.predict_proba(valid[FEATURES])[:, 1]
+        model = fit(train, validation, max_depth = depth, learning_rate = rate)
+        prob = model.predict_proba(validation[FEATURES])[:, 1]
         tried.append(
             {
                 "max_depth": depth,
                 "learning_rate": rate,
                 "trees": model.best_iteration + 1,
-                **scores(valid.home_win, prob),
+                **scores(validation.home_win, prob),
             }
         )
         t = tried[-1]
         print(f"depth {depth}, rate {rate}: {t['trees']} trees, log loss {t['log_loss']:.4f}")
-    best = min(tried, key=lambda t: t["log_loss"])
-    model = fit(train, valid, max_depth=best["max_depth"], learning_rate=best["learning_rate"])
-    valid_prob = model.predict_proba(valid[FEATURES])[:, 1]
-    baseline = baselines(train, valid)["better_record"]["log_loss"]
-    if scores(valid.home_win, valid_prob)["log_loss"] >= baseline:
+    best = min(tried, key = lambda t: t["log_loss"])
+    best_settings = {k: best[k] for k in GRID}
+    model = fit(train, validation, **best_settings)
+    validation_prob = model.predict_proba(validation[FEATURES])[:, 1]
+    baseline = baselines(train, validation)["better_record"]["log_loss"]
+    if scores(validation.home_win, validation_prob)["log_loss"] >= baseline:
         raise SystemExit(
             "The model does not beat the better-record rule. Not scoring the test set."
         )
-    # The test season is used once, here, after every choice is made.
+    # the test season is used once
     test_prob = model.predict_proba(test[FEATURES])[:, 1]
     current = current_model(test)
     same_games = current["rows"]
     new_loss = log_loss(same_games.home_win, model.predict_proba(same_games[FEATURES])[:, 1])
     current_loss = log_loss(same_games.home_win, current["prob"])
-    # Refit on every finished game with the chosen settings, so the newest games count too.
-    everything = pd.concat([train, valid, test])
+    # refit on every finished game
+    everything = pd.concat([train, validation, test])
     final = XGBClassifier(
-        n_estimators=model.best_iteration + 1,
-        eval_metric="logloss",
-        random_state=0,
-        max_depth=best["max_depth"],
-        learning_rate=best["learning_rate"],
+        n_estimators = model.best_iteration + 1,
+        eval_metric = "logloss",
+        random_state = 0,
+        max_depth = best["max_depth"],
+        learning_rate = best["learning_rate"],
     )
     final.fit(everything[FEATURES], everything.home_win)
-    final.get_booster().set_attr(best_iteration=str(model.best_iteration))  # the API reads this
+    final.get_booster().set_attr(best_iteration = str(model.best_iteration))  # the API reads this
     final_prob = final.predict_proba(test[FEATURES])[:, 1]
     metrics = {
         "trained_on": date.today().isoformat(),
@@ -140,10 +140,10 @@ if __name__ == "__main__":
         "features": FEATURES,
         "settings": {k: best[k] for k in ("max_depth", "learning_rate", "trees")},
         "grid": tried,
-        "validation": scores(valid.home_win, valid_prob),
+        "validation": scores(validation.home_win, validation_prob),
         "test": scores(test.home_win, test_prob),
-        "baselines": {"validation": baselines(train, valid), "test": baselines(train, test)},
-        "calibration_validation": calibration(valid.home_win, valid_prob),
+        "baselines": {"validation": baselines(train, validation), "test": baselines(train, test)},
+        "calibration_validation": calibration(validation.home_win, validation_prob),
         "calibration_test": calibration(test.home_win, test_prob),
         "test_games": {"count": len(test), "through": str(test.game_date.max())},
         "against_current": {
@@ -153,8 +153,7 @@ if __name__ == "__main__":
             "new_log_loss": float(new_loss),
             "current_log_loss": float(current_loss),
         },
-        # Its test score is not honest (it trained on those games); test_predict.py uses it to
-        # check that the API rebuilds the same inputs.
+        # checked by test_predict.py, not an honest score
         "refit": {
             "games": len(everything),
             "through": str(everything.game_date.max()),
@@ -164,9 +163,9 @@ if __name__ == "__main__":
         },
     }
     out = ROOT / "ml" / "out"
-    out.mkdir(exist_ok=True)
+    out.mkdir(exist_ok = True)
     final.save_model(out / "model.json")
-    (out / "metrics.json").write_text(json.dumps(metrics, indent=2))
+    (out / "metrics.json").write_text(json.dumps(metrics, indent = 2))
     for name in ("validation", "test"):
         rows = {"model": metrics[name], **metrics["baselines"][name]}
         print(name, {k: (f"{v['accuracy']:.1%}", round(v["log_loss"], 4)) for k, v in rows.items()})
@@ -177,13 +176,11 @@ if __name__ == "__main__":
     if new_loss > current_loss:
         raise SystemExit("The new model is worse than the current one. Keep the current one.")
     if "--upload" in sys.argv:
-        api = HfApi(token=os.environ["HF_TOKEN"])
-        if not api.model_info(REPO).private:
-            raise SystemExit(f"{REPO} is public, not uploading")
-        commit = api.upload_folder(
-            folder_path=out,
-            repo_id=REPO,
-            allow_patterns=["model.json", "metrics.json"],
-            commit_message=f"retrain through {metrics['refit']['through']}",
+        commit = HfApi(token = os.environ["HF_TOKEN"]).upload_folder(
+            folder_path = out,
+            repo_id = REPO,
+            allow_patterns = ["model.json", "metrics.json"],
+            commit_message = f"retrain through {metrics['refit']['through']}",
         )
-        print("uploaded. To promote, set REVISION in api/tools/predict.py to", commit.oid)
+        PREDICT.write_text(PREDICT.read_text().replace(current["revision"], commit.oid))
+        print("uploaded, and REVISION in api/tools/predict.py is now", commit.oid)

@@ -1,4 +1,4 @@
-"""get_recent_games and get_schedule: one team's last results and next games."""
+"""one team's last results and next games"""
 
 from db import query
 from tools.stats import find_team
@@ -25,9 +25,9 @@ def schema(name, description):
     }
 
 
-RECENT_TOOL = schema(
+RECENT_GAMES_TOOL = schema(
     "get_recent_games",
-    "A team's last n games this season with date, opponent, score and result, "
+    "A team's last n games this season with date, opponent, score, and result, "
     "plus its current winning or losing streak.",
 )
 SCHEDULE_TOOL = schema(
@@ -44,13 +44,13 @@ def game_count(n):
     return n
 
 
-def get_recent_games(team, n=None):
+def get_recent_games(team, n = None):
     t, n = find_team(team), game_count(n)
     games = query(
         """
         select g.game_date, g.season, g.home_team_id = %(team)s as is_home, o.name as opponent,
-               case when g.home_team_id = %(team)s then g.home_pts else g.away_pts end as pf,
-               case when g.home_team_id = %(team)s then g.away_pts else g.home_pts end as pa
+               case when g.home_team_id = %(team)s then g.home_pts else g.away_pts end as pts,
+               case when g.home_team_id = %(team)s then g.away_pts else g.home_pts end as opp_pts
         from games g
         join teams o on o.team_id <> %(team)s and o.team_id in (g.home_team_id, g.away_team_id)
         where %(team)s in (g.home_team_id, g.away_team_id)
@@ -61,7 +61,7 @@ def get_recent_games(team, n=None):
     )
     if not games:
         return {"team": t["name"], "games": [], "note": "No games played yet this season."}
-    won = [g["pf"] > g["pa"] for g in games]
+    won = [g["pts"] > g["opp_pts"] for g in games]
     streak = next((i for i, w in enumerate(won) if w != won[0]), len(won))
     return {
         "team": t["name"],
@@ -74,22 +74,22 @@ def get_recent_games(team, n=None):
                 "opponent": g["opponent"],
                 "venue": "home" if g["is_home"] else "away",
                 "result": "won" if w else "lost",
-                "score": f"{g['pf']}-{g['pa']}",
+                "score": f"{g['pts']}-{g['opp_pts']}",
             }
-            for g, w in zip(games[:n], won[:n], strict=True)
+            for g, w in zip(games[:n], won[:n], strict = True)
         ],
     }
 
 
-def get_schedule(team, n=None):
+def get_schedule(team, n = None):
     t, n = find_team(team), game_count(n)
-    # Rest is worked out over the whole season first, so the next game counts from the last one.
+    # rest needs the whole season
     games = query(
         """
         with mine as (
           select game_id, game_date, home_team_id = %(team)s as is_home,
                  case when home_team_id = %(team)s then away_team_id else home_team_id end as opp,
-                 game_date - lag(game_date) over (order by game_date) - 1 as days_rest
+                 game_date - lag(game_date) over (order by game_date) - 1 as rest_days
           from schedule
           where %(team)s in (home_team_id, away_team_id)
         ), record as (
@@ -99,7 +99,7 @@ def get_schedule(team, n=None):
           where g.season = (select max(season) from games)
           group by t.team_id
         )
-        select m.game_date, m.is_home, m.days_rest, o.name as opponent, r.wins, r.played
+        select m.game_date, m.is_home, m.rest_days, o.name as opponent, r.wins, r.played
         from mine m
         join teams o on o.team_id = m.opp
         left join record r on r.team_id = m.opp
@@ -119,7 +119,7 @@ def get_schedule(team, n=None):
                 "date": g["game_date"].strftime("%a %Y-%m-%d"),
                 "opponent": g["opponent"],
                 "venue": "home" if g["is_home"] else "away",
-                "days_rest": g["days_rest"],
+                "rest_days": g["rest_days"],
                 "opponent_record": f"{g['wins'] or 0}-{(g['played'] or 0) - (g['wins'] or 0)}",
                 "opponent_win_pct": round(g["wins"] / g["played"], 3) if g["played"] else None,
             }

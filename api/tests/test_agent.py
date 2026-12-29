@@ -1,4 +1,7 @@
-"""Checks the agent loop with a fake model. Run from api/ with: python -m tests.test_agent"""
+"""checks the agent loop with a fake model
+
+run from api/ with: python -m tests.test_agent
+"""
 
 import json
 from types import SimpleNamespace as NS
@@ -9,41 +12,42 @@ calls = []
 
 
 def tool_call(i):
-    function = NS(name="get_team_stats", arguments=json.dumps({"team": "Warriors"}))
-    return NS(index=0, id=f"call{i}", function=function)
+    function = NS(name = "get_team_stats", arguments = json.dumps({"team": "Warriors"}))
+    return NS(index = 0, id = f"call{i}", function = function)
 
 
-def chunk(content=None, tool_calls=None):
-    return NS(choices=[NS(delta=NS(content=content, tool_calls=tool_calls))])
+def chunk(content = None, tool_calls = None):
+    return NS(choices = [NS(delta = NS(content = content, tool_calls = tool_calls))])
 
 
 def always_wants_tools(**kwargs):
-    """A model that keeps asking for tools, even when told not to, split over two chunks."""
+    """a model that never stops asking for tools"""
     calls.append(kwargs["tool_choice"])
     i = len(calls)
-    first = NS(index=0, id=f"call{i}", function=NS(name="get_team_stats", arguments='{"team": '))
-    rest = NS(index=0, id=None, function=NS(name=None, arguments='"Warriors"}'))
-    return iter([NS(choices=[]), chunk(tool_calls=[first]), chunk(tool_calls=[rest])])
+    function = NS(name = "get_team_stats", arguments = '{"team": ')
+    first = NS(index = 0, id = f"call{i}", function = function)
+    rest = NS(index = 0, id = None, function = NS(name = None, arguments = '"Warriors"}'))
+    return iter([NS(choices = []), chunk(tool_calls = [first]), chunk(tool_calls = [rest])])
 
 
 def answers_after_one_tool(**kwargs):
     calls.append(kwargs["messages"][-1])
     if len(calls) == 1:
-        return iter([chunk(tool_calls=[tool_call(1)])])
+        return iter([chunk(tool_calls = [tool_call(1)])])
     return iter([chunk("Warriors are "), chunk("14-13.")])
 
 
 seen = []
 agent.TOOLS["get_team_stats"] = lambda **kwargs: seen.append(kwargs) or {"wins": 1}
 
-# The loop ends even if the model never stops asking for tools.
+# the loop still ends
 agent.litellm.completion = always_wants_tools
 reply = "".join(agent.answer([{"role": "user", "content": "hi"}]))
 assert reply.startswith("Sorry"), reply
 assert len(calls) == agent.MAX_TOOL_CALLS + 1 and calls[-1] == "none", calls
 assert seen[0] == {"team": "Warriors"}, seen  # tool call pieces were joined
 
-# A normal question: one tool call, then the answer streams in pieces.
+# a normal question
 calls.clear()
 agent.litellm.completion = answers_after_one_tool
 assert list(agent.answer([{"role": "user", "content": "hi"}])) == ["Warriors are", " 14-13."]
@@ -52,11 +56,12 @@ assert calls[-1]["role"] == "tool" and calls[-1]["content"] == '{"wins": 1}', ca
 
 def always_wants_news(**kwargs):
     calls.append(kwargs["messages"][-1])
-    function = NS(name="get_nba_news", arguments="{}")
-    return iter([chunk(tool_calls=[NS(index=0, id=f"call{len(calls)}", function=function)])])
+    function = NS(name = "get_nba_news", arguments = "{}")
+    call = NS(index = 0, id = f"call{len(calls)}", function = function)
+    return iter([chunk(tool_calls = [call])])
 
 
-# News searches cost money, so they stop at their own lower limit.
+# news searches stop at their own limit
 calls.clear()
 searched = []
 agent.TOOLS["get_nba_news"] = lambda **kwargs: searched.append(1) or {"articles": []}
@@ -69,8 +74,8 @@ assert "News search limit" in calls[-1]["content"], calls[-1]
 def cites_news(**kwargs):
     calls.append(kwargs["messages"][-1])
     if len(calls) == 1:
-        function = NS(name="get_nba_news", arguments="{}")
-        return iter([chunk(tool_calls=[NS(index=0, id="call1", function=function)])])
+        function = NS(name = "get_nba_news", arguments = "{}")
+        return iter([chunk(tool_calls = [NS(index = 0, id = "call1", function = function)])])
     return iter(
         [
             chunk("Curry is out 【"),
@@ -81,7 +86,7 @@ def cites_news(**kwargs):
     )
 
 
-# Citations are numbered in order, even in odd brackets or split over pieces, with one list below.
+# citations are numbered in order
 calls.clear()
 agent.TOOLS["get_nba_news"] = lambda **kwargs: {
     "articles": [
@@ -102,7 +107,7 @@ head = "\n\n---\n\n**Sources**\n\n"
 assert reply == f"Curry is out [1]. Moody too [2][1]. No. [x{head}1. {b}\n2. {a}", reply
 assert "a.com/1" not in calls[1]["content"] and '"id": 2' in calls[1]["content"], calls[1]
 
-# If the model forgets to cite, the sources are added at the end.
+# sources are added when the model forgets to cite
 calls.clear()
 agent.litellm.completion = lambda **kwargs: (
     iter([chunk("Curry is out.")]) if calls else cites_news(**kwargs)
@@ -110,7 +115,7 @@ agent.litellm.completion = lambda **kwargs: (
 reply = "".join(agent.answer([{"role": "user", "content": "hi"}]))
 assert reply == f"Curry is out.{head}1. {a}\n2. {b}", reply
 
-# Old sources and markers are not sent back, or an old [1] would link to a new article.
+# old sources and markers are not sent back
 sent = []
 agent.litellm.completion = lambda **kwargs: sent.append(kwargs["messages"]) or iter([chunk("ok")])
 past = {"role": "assistant", "content": f"Curry is out [1].{head}1. {a}"}
@@ -121,15 +126,15 @@ assert [m["content"] for m in sent[0][1:]] == ["why [1]?", "Curry is out."], sen
 def talks_first(**kwargs):
     if kwargs["messages"][-1]["role"] == "tool":
         return iter([chunk("They won.")])
-    return iter([chunk("Let me check."), chunk(tool_calls=[tool_call(1)])])
+    return iter([chunk("Let me check."), chunk(tool_calls = [tool_call(1)])])
 
 
-# Text before a tool call does not run into the answer.
+# text before a tool call does not run into the answer
 agent.litellm.completion = talks_first
 reply = "".join(agent.answer([{"role": "user", "content": "hi"}]))
 assert reply == "Let me check.\n\nThey won.", reply
 
-# Every tool the model can call is described to it, and its name starts with get_.
+# every tool is described to the model
 names = [tool["function"]["name"] for tool in agent.SCHEMAS]
 assert sorted(names) == sorted(agent.TOOLS) and all(n.startswith("get_") for n in names), names
 
@@ -137,7 +142,7 @@ assert agent.run_tool("nope", "{}") == {"error": "Unknown tool nope."}
 assert "error" in agent.run_tool("get_team_stats", "not json")
 
 
-# One retry after a per-minute limit; a daily limit or a long wait is not retried.
+# one retry after a per-minute limit
 def limited(text):
     tries = []
 
@@ -164,7 +169,7 @@ for text, retried in (
         assert not retried, text
     assert len(tries) == (2 if retried else 1), text
 
-# With a fallback model, a daily limit, or a per-minute limit that outlasts the retry, uses it.
+# the fallback model answers when the limit lasts
 agent.os.environ["FALLBACK_MODEL_NAME"] = "cloudflare/backup"
 for text, groq_tries in (
     ("Rate limit on requests per day (RPD). Please try again in 1m2.3s.", 1),
@@ -172,7 +177,7 @@ for text, groq_tries in (
 ):
     models = []
 
-    def groq_out(models=models, text=text, **kwargs):
+    def groq_out(models = models, text = text, **kwargs):
         models.append(kwargs["model"])
         if kwargs["model"] != "cloudflare/backup":
             raise agent.litellm.RateLimitError(text, "groq", "x")

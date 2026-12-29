@@ -1,0 +1,17 @@
+name: keep-alive
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 12 1 * *"
+jobs:
+  keep-alive:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "keep-alive commit"
+          git push -u origin

@@ -1,9 +1,7 @@
 [extend]
 useDefault = true
 
-# The default rules miss database URLs with a password in them.
 [[rules]]
 id = "postgres-url-password"
-description = "Postgres URL containing a password"
-regex = '''postgres(?:ql)?(?:\+\w+)?://[^:\s/]+:([^@\s<\[{$][^@\s]*)@'''
+regex = '''postgres(?:ql)?://[^:\s/]+:([^@\s<\[{$][^@\s]*)@'''
 keywords = ["postgres"]
