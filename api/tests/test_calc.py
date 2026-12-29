@@ -1,7 +1,6 @@
-"""checks the calculator tool
-
-run from api/ with: python -m tests.test_calc
-"""
+# checks the calculator tool
+#
+# run from api/ with: python -m tests.test_calc
 
 from tools.calc import get_calculation
 
@@ -17,4 +16,5 @@ for bad in ("__import__('os')", "2 ** 1000", "x + 1", "1 / 0", "1 +", "9" * 201,
         raise AssertionError(bad)
     except ValueError:
         pass
+
 print("ok")

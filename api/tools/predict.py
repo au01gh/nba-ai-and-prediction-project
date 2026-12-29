@@ -1,32 +1,30 @@
-"""predictions from the win model"""
+# predictions from the win model
 
-import json
-import os
-import sys
 from datetime import date, datetime
 from functools import cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
-
-import xgboost as xgb
 from huggingface_hub import hf_hub_download
-
 from db import query
 from tools.stats import all_teams, find_team
+import json
+import os
+import sys
+import xgboost as xgb
 
 # modal copies features.py next to main.py
 sys.path.append(str(Path(__file__).resolve().parents[2] / "data"))
 from features import FEATURES, build_features
 
 REPO = "au01hf/nba-ai-and-prediction-project"
-# the Hugging Face version of the model in use
+# the hugging face version of the model in use
 REVISION = "446ded09c209e185e60c4ff4909767e1846e89f3"
 LABELS = {
     "win_pct": "season win percentage",
     "last10_win_pct": "win percentage in the last 10 games",
     "last10_pts": "points scored per game in the last 10",
     "last10_pts_allowed": "points allowed per game in the last 10",
-    "rest_days": "days of rest",
+    "rest_days": "days of rest"
 }
 CAVEAT = "An estimate from team results only. It does not know about injuries or lineups."
 
@@ -47,20 +45,20 @@ GAME_PREDICTION_TOOL = {
                 "away": TEAM,
                 "game_date": {
                     "type": ["string", "null"],
-                    "description": "YYYY-MM-DD. Leave out for their next game or today.",
+                    "description": "YYYY-MM-DD. Leave out for their next game or today."
                 },
                 "home_rest_days": {
                     "type": ["integer", "null"],
-                    "description": "What if: days of rest for the home team. 0 is a back-to-back.",
+                    "description": "What if: days of rest for the home team. 0 is a back-to-back."
                 },
                 "away_rest_days": {
                     "type": ["integer", "null"],
-                    "description": "What if: days of rest for the away team.",
-                },
+                    "description": "What if: days of rest for the away team."
+                }
             },
-            "required": ["home", "away"],
-        },
-    },
+            "required": ["home", "away"]
+        }
+    }
 }
 OUTLOOK_TOOL = {
     "type": "function",
@@ -74,11 +72,11 @@ OUTLOOK_TOOL = {
             "type": "object",
             "properties": {
                 "team": TEAM,
-                "n": {"type": ["integer", "null"], "description": "1 to 10. Default 5."},
+                "n": {"type": ["integer", "null"], "description": "1 to 10. Default 5."}
             },
-            "required": ["team"],
-        },
-    },
+            "required": ["team"]
+        }
+    }
 }
 MODEL_INFO_TOOL = {
     "type": "function",
@@ -88,14 +86,12 @@ MODEL_INFO_TOOL = {
             "How the prediction model was trained and how accurate it was on a season it "
             "never saw, plus the newest game it can use."
         ),
-        "parameters": {"type": "object", "properties": {}},
-    },
+        "parameters": {"type": "object", "properties": {}}
+    }
 }
-
 
 def download(name):
     return hf_hub_download(REPO, name, revision = REVISION, token = os.environ.get("HF_TOKEN"))
-
 
 @cache
 def model():
@@ -103,30 +99,24 @@ def model():
     booster.load_model(download("model.json"))
     return booster
 
-
 @cache
 def metrics():
     return json.loads(Path(download("metrics.json")).read_text())
 
-
+# every game of one season
 def season_games(season = None):
-    """every game of one season"""
-    return query(
-        """
+    sql = """
         select game_id, game_date, season, home_team_id, away_team_id, home_pts, away_pts
         from games where season = coalesce(%(season)s::text, (select max(season) from games))
-        """,
-        {"season": season},
-    )
+    """
+    return query(sql, {"season": season})
 
-
+# dates of every scheduled game this season
 def season_schedule():
-    """dates of every scheduled game this season"""
     return query("select game_date, home_team_id, away_team_id from schedule")
 
-
+# the model's inputs and home win chance for a game not played yet
 def chance(games, schedule, home, away, game_date, rest = None):
-    """the model's inputs and home win chance for a game not played yet"""
     season = max(g["season"] for g in games)
     upcoming = {
         "game_id": "upcoming",  # sorts after real ids
@@ -135,7 +125,7 @@ def chance(games, schedule, home, away, game_date, rest = None):
         "home_team_id": home["team_id"],
         "away_team_id": away["team_id"],
         "home_pts": None,
-        "away_pts": None,
+        "away_pts": None
     }
     # only earlier days, so a game never feeds its own inputs
     ids = (home["team_id"], away["team_id"])
@@ -147,9 +137,12 @@ def chance(games, schedule, home, away, game_date, rest = None):
         and (g["home_team_id"] in ids or g["away_team_id"] in ids)
     ]
     rows = [r for r in build_features([*played, upcoming]) if r["game_id"] == "upcoming"]
+
     if not rows:
         raise ValueError("Both teams need 5 games this season before the model can predict.")
+
     row = rows[0]
+
     # rest counts from the last scheduled game
     for side, team in (("home", home), ("away", away)):
         before = [
@@ -158,13 +151,17 @@ def chance(games, schedule, home, away, game_date, rest = None):
             if team["team_id"] in (s["home_team_id"], s["away_team_id"])
             and s["game_date"] < game_date
         ]
+
         if before:
             row[f"{side}_rest_days"] = (game_date - max(before)).days - 1
+
     for side, days in (rest or {}).items():
         if days is not None:
             if not 0 <= int(days) <= 30:
                 raise ValueError("Rest days must be between 0 and 30.")
+
             row[f"{side}_rest_days"] = int(days)
+
     matrix = xgb.DMatrix([[row[f] for f in FEATURES]], feature_names = FEATURES)
     # skip the trees added after the best round
     trees = (0, int(model().attr("best_iteration")) + 1)
@@ -174,41 +171,40 @@ def chance(games, schedule, home, away, game_date, rest = None):
     pushes = pushes[0][: len(FEATURES)]
     return row, prob, pushes
 
-
+# the 3 inputs that moved the chance most
 def drivers(row, pushes, home, away):
-    """the 3 inputs that moved the chance most"""
     top = sorted(zip(FEATURES, pushes, strict = True), key = lambda p: -abs(p[1]))[:3]
+
     return [
         {
             "input": f"{(home if name.startswith('home') else away)['name']} "
             f"{LABELS[name.split('_', 1)[1]]}",
             "value": round(row[name], 3),
-            "pushed_toward": (home if push > 0 else away)["name"],
+            "pushed_toward": (home if push > 0 else away)["name"]
         }
         for name, push in top
     ]
 
-
 def today():
     return datetime.now(ZoneInfo("America/New_York")).date()
 
-
 def get_game_prediction(home, away, game_date = None, home_rest_days = None, away_rest_days = None):
     h, a = find_team(home), find_team(away)
+
     if h["team_id"] == a["team_id"]:
         raise ValueError("Pick two different teams.")
+
     if game_date is None:
-        nxt = query(
-            """
+        sql = """
             select min(game_date) as d from schedule s
             where home_team_id = %s and away_team_id = %s and game_date >= %s
               and not exists (select from games g where g.game_id = s.game_id)
-            """,
-            [h["team_id"], a["team_id"], today()],
-        )
-        game_date = nxt[0]["d"] or today()
+        """
+        next_game = query(sql, [h["team_id"], a["team_id"], today()])
+        game_date = next_game[0]["d"] or today()
     else:
         game_date = date.fromisoformat(str(game_date))
+
     games, schedule = season_games(), season_schedule()
     rest = {"home": home_rest_days, "away": away_rest_days}
     # the model skips a side field, so a what-if goes in the main ones
@@ -222,47 +218,52 @@ def get_game_prediction(home, away, game_date = None, home_rest_days = None, awa
         "drivers": drivers(row, pushes, h, a),
         "rest_days": {"home": row["home_rest_days"], "away": row["away_rest_days"]},
         "games_counted_through": max(g["game_date"] for g in games).isoformat(),
-        "note": CAVEAT,
+        "note": CAVEAT
     }
+
     if home_rest_days is not None or away_rest_days is not None:
         usual, usual_prob, _ = chance(games, schedule, h, a, game_date)
         result["usual_rest"] = {
             "rest_days": {"home": usual["home_rest_days"], "away": usual["away_rest_days"]},
             "home_win_chance": round(usual_prob, 3),
-            "change_from_usual": round(prob - usual_prob, 3),
+            "change_from_usual": round(prob - usual_prob, 3)
         }
+
     return result
 
-
+# chance of winning at least k games, for k = 0 to len(probs)
 def at_least(probs):
-    """chance of winning at least k games, for k = 0 to len(probs)"""
     exactly = [1.0]  # chance of 0 wins before any game
+
     for p in probs:
         exactly = [
             (exactly[k] if k < len(exactly) else 0) * (1 - p) + (exactly[k - 1] if k else 0) * p
             for k in range(len(exactly) + 1)
         ]
-    return [sum(exactly[k:]) for k in range(len(exactly))]
 
+    return [sum(exactly[k:]) for k in range(len(exactly))]
 
 def get_outlook(team, n = None):
     t, n = find_team(team), 5 if n is None else int(n)
+
     if not 1 <= n <= 10:
         raise ValueError("n must be between 1 and 10.")
-    upcoming = query(
-        """
+
+    sql = """
         select game_date, home_team_id, away_team_id from schedule s
         where %(team)s in (home_team_id, away_team_id) and game_date >= %(today)s
           and not exists (select from games g where g.game_id = s.game_id)
         order by game_date limit %(n)s
-        """,
-        {"team": t["team_id"], "today": today(), "n": n},
-    )
+    """
+    upcoming = query(sql, {"team": t["team_id"], "today": today(), "n": n})
+
     if not upcoming:
         return {"team": t["name"], "games": [], "note": "No upcoming regular season games."}
+
     teams = {x["team_id"]: x for x in all_teams()}
     games, schedule = season_games(), season_schedule()
     rows = []
+
     for s in upcoming:
         h, a = teams[s["home_team_id"]], teams[s["away_team_id"]]
         _, prob, _ = chance(games, schedule, h, a, s["game_date"])
@@ -272,22 +273,23 @@ def get_outlook(team, n = None):
                 "date": s["game_date"].strftime("%a %Y-%m-%d"),
                 "opponent": (a if is_home else h)["name"],
                 "venue": "home" if is_home else "away",
-                "win_chance": round(prob if is_home else 1 - prob, 3),
-            }
-        )
+                "win_chance": round(prob if is_home else 1 - prob, 3)
+            })
+
     chances = at_least([r["win_chance"] for r in rows])
+
     return {
         "team": t["name"],
         "games": rows,
         "expected_wins": round(sum(r["win_chance"] for r in rows), 1),
         "chance_of_winning_at_least": {k: round(c, 3) for k, c in enumerate(chances) if k},
         "games_counted_through": max(g["game_date"] for g in games).isoformat(),
-        "note": CAVEAT + " Every game uses today's form, so later games are rougher.",
+        "note": CAVEAT + " Every game uses today's form, so later games are rougher."
     }
-
 
 def get_model_info():
     m = metrics()
+
     return {
         "model": "XGBoost, home win chance for one regular season game",
         "trained_on": m["trained_on"],
@@ -300,5 +302,5 @@ def get_model_info():
         "newest_game_in_database": query("select max(game_date) as d from games")[0][
             "d"
         ].isoformat(),
-        "note": "Log loss: lower is better, 0.693 is a coin flip. " + CAVEAT,
+        "note": "Log loss: lower is better, 0.693 is a coin flip. " + CAVEAT
     }

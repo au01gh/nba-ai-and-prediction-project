@@ -1,56 +1,52 @@
-"""train the win model
+# train the win model
+#
+# run from the repo root with: python ml/train.py
 
-run from the repo root with: python ml/train.py
-"""
-
-import json
-import os
-import re
-import sys
 from datetime import date
 from itertools import product
 from pathlib import Path
-
-import numpy as np
-import pandas as pd
-import xgboost as xgb
-from baselines import baselines
 from dotenv import load_dotenv
 from huggingface_hub import HfApi, hf_hub_download
 from sklearn.metrics import accuracy_score, brier_score_loss, log_loss
 from xgboost import XGBClassifier
+from baselines import baselines
+import json
+import os
+import re
+import sys
+import numpy as np
+import pandas as pd
+import xgboost as xgb
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "data"))
 from features import FEATURES
 
 REPO = "au01hf/nba-ai-and-prediction-project"
-PREDICT = ROOT / "api/tools/predict.py"  # holds the version the API uses
+PREDICT = ROOT / "api/tools/predict.py"  # holds the version the api uses
 GRID = {"max_depth": [2, 3, 4], "learning_rate": [0.03, 0.1]}
-
 
 def scores(y, prob):
     return {
         "accuracy": float(accuracy_score(y, prob > 0.5)),
         "log_loss": float(log_loss(y, prob)),
-        "brier": float(brier_score_loss(y, prob)),
+        "brier": float(brier_score_loss(y, prob))
     }
 
-
+# how often the home team wins at each predicted chance
 def calibration(y, prob):
-    """how often the home team wins at each predicted chance"""
     bins = pd.cut(prob, np.arange(0, 1.01, 0.1))
     table = pd.DataFrame({"y": y, "prob": prob}).groupby(bins, observed = True)
+
     return [
         {
             "range": str(b),
             "games": len(g),
             "said": round(float(g.prob.mean()), 3),
-            "won": round(float(g.y.mean()), 3),
+            "won": round(float(g.y.mean()), 3)
         }
         for b, g in table
     ]
-
 
 def fit(train, validation, **settings):
     model = XGBClassifier(
@@ -58,19 +54,16 @@ def fit(train, validation, **settings):
         early_stopping_rounds = 50,  # stop when validation stops improving
         eval_metric = "logloss",
         random_state = 0,
-        **settings,
-    )
+        **settings)
     model.fit(
         train[FEATURES],
         train.home_win,
         eval_set = [(validation[FEATURES], validation.home_win)],
-        verbose = False,
-    )
+        verbose = False)
     return model
 
-
+# the current model's scores on test games it was not trained on
 def current_model(test):
-    """the current model's scores on test games it was not trained on"""
     revision = re.search(r'REVISION = "(\w+)"', PREDICT.read_text())[1]
 
     def get(name):
@@ -85,7 +78,6 @@ def current_model(test):
     prob = booster.predict(xgb.DMatrix(games[FEATURES]), iteration_range = trees)
     return {"revision": revision, "games": len(games), "since": since, "prob": prob, "rows": games}
 
-
 if __name__ == "__main__":
     sets = {
         n: pd.read_parquet(ROOT / "data/out/features" / f"{n}.parquet")
@@ -94,6 +86,7 @@ if __name__ == "__main__":
     load_dotenv()
     train, validation, test = sets.values()
     tried = []
+
     for depth, rate in product(*GRID.values()):
         model = fit(train, validation, max_depth = depth, learning_rate = rate)
         prob = model.predict_proba(validation[FEATURES])[:, 1]
@@ -102,20 +95,21 @@ if __name__ == "__main__":
                 "max_depth": depth,
                 "learning_rate": rate,
                 "trees": model.best_iteration + 1,
-                **scores(validation.home_win, prob),
-            }
-        )
+                **scores(validation.home_win, prob)
+            })
         t = tried[-1]
         print(f"depth {depth}, rate {rate}: {t['trees']} trees, log loss {t['log_loss']:.4f}")
+
     best = min(tried, key = lambda t: t["log_loss"])
     best_settings = {k: best[k] for k in GRID}
     model = fit(train, validation, **best_settings)
     validation_prob = model.predict_proba(validation[FEATURES])[:, 1]
     baseline = baselines(train, validation)["better_record"]["log_loss"]
+
     if scores(validation.home_win, validation_prob)["log_loss"] >= baseline:
         raise SystemExit(
-            "The model does not beat the better-record rule. Not scoring the test set."
-        )
+            "The model does not beat the better-record rule. Not scoring the test set.")
+
     # the test season is used once
     test_prob = model.predict_proba(test[FEATURES])[:, 1]
     current = current_model(test)
@@ -129,10 +123,9 @@ if __name__ == "__main__":
         eval_metric = "logloss",
         random_state = 0,
         max_depth = best["max_depth"],
-        learning_rate = best["learning_rate"],
-    )
+        learning_rate = best["learning_rate"])
     final.fit(everything[FEATURES], everything.home_win)
-    final.get_booster().set_attr(best_iteration = str(model.best_iteration))  # the API reads this
+    final.get_booster().set_attr(best_iteration = str(model.best_iteration))  # the api reads this
     final_prob = final.predict_proba(test[FEATURES])[:, 1]
     metrics = {
         "trained_on": date.today().isoformat(),
@@ -151,36 +144,37 @@ if __name__ == "__main__":
             "games": current["games"],
             "after": current["since"],
             "new_log_loss": float(new_loss),
-            "current_log_loss": float(current_loss),
+            "current_log_loss": float(current_loss)
         },
         # checked by test_predict.py, not an honest score
         "refit": {
             "games": len(everything),
             "through": str(everything.game_date.max()),
             "test_log_loss": float(
-                log_loss(test.home_win, final.predict_proba(test[FEATURES])[:, 1])
-            ),
-        },
+                log_loss(test.home_win, final.predict_proba(test[FEATURES])[:, 1]))
+        }
     }
     out = ROOT / "ml" / "out"
     out.mkdir(exist_ok = True)
     final.save_model(out / "model.json")
     (out / "metrics.json").write_text(json.dumps(metrics, indent = 2))
+
     for name in ("validation", "test"):
         rows = {"model": metrics[name], **metrics["baselines"][name]}
         print(name, {k: (f"{v['accuracy']:.1%}", round(v["log_loss"], 4)) for k, v in rows.items()})
+
     print(
         f"on {current['games']} test games: new {new_loss:.4f}, current {current_loss:.4f} "
-        f"({current['revision'][:7]})"
-    )
+        f"({current['revision'][:7]})")
+
     if new_loss > current_loss:
         raise SystemExit("The new model is worse than the current one. Keep the current one.")
+
     if "--upload" in sys.argv:
         commit = HfApi(token = os.environ["HF_TOKEN"]).upload_folder(
             folder_path = out,
             repo_id = REPO,
             allow_patterns = ["model.json", "metrics.json"],
-            commit_message = f"retrain through {metrics['refit']['through']}",
-        )
+            commit_message = f"retrain through {metrics['refit']['through']}")
         PREDICT.write_text(PREDICT.read_text().replace(current["revision"], commit.oid))
         print("uploaded, and REVISION in api/tools/predict.py is now", commit.oid)

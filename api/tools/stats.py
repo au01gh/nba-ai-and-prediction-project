@@ -1,9 +1,8 @@
-"""one team's record and scoring in one regular season"""
+# one team's record and scoring in one regular season
 
-import re
 from functools import cache
-
 from db import query
+import re
 
 # nicknames outside the official name
 ALIASES = {
@@ -18,7 +17,7 @@ ALIASES = {
     "clips": "lac",
     "nola": "nop",
     "la clippers": "lac",
-    "la lakers": "lal",
+    "la lakers": "lal"
 }
 
 TEAM_STATS_TOOL = {
@@ -36,42 +35,43 @@ TEAM_STATS_TOOL = {
             "properties": {
                 "team": {
                     "type": "string",
-                    "description": "Team name, nickname, or abbreviation, e.g. Warriors or GSW",
+                    "description": "Team name, nickname, or abbreviation, e.g. Warriors or GSW"
                 },
                 "season": {
                     "type": "string",
-                    "description": "Season like 2025-26. Leave out for the current season.",
+                    "description": "Season like 2025-26. Leave out for the current season."
                 },
                 "last_n": {
                     "type": "integer",
-                    "description": "Only the team's last N games (after the other filters)",
+                    "description": "Only the team's last N games (after the other filters)"
                 },
                 "venue": {"type": "string", "enum": ["home", "away"]},
                 "close_games": {
                     "type": "boolean",
-                    "description": "Only games decided by 5 points or fewer",
+                    "description": "Only games decided by 5 points or fewer"
                 },
                 "back_to_back": {
                     "type": "boolean",
-                    "description": "Only the second game of a back-to-back",
+                    "description": "Only the second game of a back-to-back"
                 },
                 "vs_top_defenses": {
                     "type": "integer",
                     "description": (
                         "Only games against the N teams that allowed "
                         "the fewest points per game that season"
-                    ),
-                },
+                    )
+                }
             },
-            "required": ["team"],
-        },
-    },
+            "required": ["team"]
+        }
+    }
 }
 
 # the model sends null to mean "not set"
 for name, setting in TEAM_STATS_TOOL["function"]["parameters"]["properties"].items():
     if name != "team":
         setting["type"] = [setting["type"], "null"]
+
         if "enum" in setting:
             setting["enum"] = [*setting["enum"], None]
 
@@ -109,12 +109,10 @@ select (select season from s) as season,
 from picked
 """
 
-
+# the 30 teams, read once per server start
 @cache
 def all_teams():
-    """the 30 teams, read once per server start"""
     return query("select team_id, name, abbreviation from teams")
-
 
 def find_team(name):
     key = str(name).strip().lower().removeprefix("the ")
@@ -126,21 +124,24 @@ def find_team(name):
         or t["name"].lower().endswith(" " + key)
         or t["name"].lower().startswith(key + " ")
     ]
+
     if len(found) != 1:
         options = ", ".join(t["name"] for t in found) or "no team"
         raise ValueError(f"'{name}' matches {options}. Use the full team name.")
-    return found[0]
 
+    return found[0]
 
 def season_label(season):
     if season is None:
         return None  # the newest season
+
     m = re.fullmatch(r"\s*(\d{4})\s*[-/]\s*(\d{2}|\d{4})\s*", str(season))
+
     if not m:
         raise ValueError(f"Season '{season}' should look like 2025-26.")
+
     start = int(m[1])
     return f"{start}-{str(start + 1)[2:]}"
-
 
 def get_team_stats(
     team,
@@ -149,27 +150,35 @@ def get_team_stats(
     venue = None,
     close_games = False,
     back_to_back = False,
-    vs_top_defenses = None,
+    vs_top_defenses = None
 ):
     t = find_team(team)
     season = season_label(season)
     where, params = ["true"], {"team": t["team_id"], "season": season, "last_n": last_n}
+
     if venue is not None:
         if venue not in ("home", "away"):
             raise ValueError("venue must be home or away.")
+
         where.append("tg.is_home" if venue == "home" else "not tg.is_home")
+
     if close_games:
         where.append("abs(tg.pts - tg.opp_pts) <= 5")
+
     if back_to_back:
         where.append("tg.rest_days = 0")
+
     if vs_top_defenses is not None:
         if not 1 <= int(vs_top_defenses) <= 29:
             raise ValueError("vs_top_defenses must be between 1 and 29.")
+
         where.append("d.rk <= %(vs_top_defenses)s")
         params["vs_top_defenses"] = int(vs_top_defenses)
+
     if last_n is not None:
         if not 1 <= int(last_n) <= 82:
             raise ValueError("last_n must be between 1 and 82.")
+
         params["last_n"] = int(last_n)
 
     row = query(SQL.format(where = " and ".join(where)), params)[0]
@@ -180,16 +189,19 @@ def get_team_stats(
             "venue": venue,
             "close_games": close_games,
             "back_to_back": back_to_back,
-            "vs_top_defenses": vs_top_defenses,
+            "vs_top_defenses": vs_top_defenses
         }.items()
         if v
     }
     result = {"team": t["name"], "season": row["season"], "filters": filters, "games": row["games"]}
+
     if not row["games"]:
         note = "No games match. The season may not have started or the filters are too narrow."
         return {**result, "note": note}
+
     pts, opp_pts, games = row["pts"], row["opp_pts"], row["games"]
     expected = games * pts**13.91 / (pts**13.91 + opp_pts**13.91)  # basketball-reference's exponent
+
     return {
         **result,
         "wins": row["wins"],
@@ -200,9 +212,8 @@ def get_team_stats(
         "point_differential_per_game": round(pts - opp_pts, 1),
         "expected_wins": round(expected, 1),
         "first_game": row["first_game"].isoformat(),
-        "last_game": row["last_game"].isoformat(),
+        "last_game": row["last_game"].isoformat()
     }
-
 
 COMPARE_TEAMS_TOOL = {
     "type": "function",
@@ -224,28 +235,27 @@ COMPARE_TEAMS_TOOL = {
                     k: v
                     for k, v in TEAM_STATS_TOOL["function"]["parameters"]["properties"].items()
                     if k != "team"
-                },
+                }
             },
-            "required": ["team_a", "team_b"],
-        },
-    },
+            "required": ["team_a", "team_b"]
+        }
+    }
 }
 
-
+# games between two teams, newest first
 def head_to_head(team_a, team_b, season):
-    """games between two teams, newest first"""
     a, b = find_team(team_a), find_team(team_b)
     names = {t["team_id"]: t["name"] for t in (a, b)}
-    games = query(
-        """
+
+    sql = """
         select game_date, home_team_id, away_team_id, home_pts, away_pts, home_win from games
         where season = %(season)s
           and home_team_id in (%(a)s, %(b)s) and away_team_id in (%(a)s, %(b)s)
         order by game_date desc
-        """,
-        {"season": season, "a": a["team_id"], "b": b["team_id"]},
-    )
+    """
+    games = query(sql, {"season": season, "a": a["team_id"], "b": b["team_id"]})
     winners = [names[g["home_team_id"] if g["home_win"] else g["away_team_id"]] for g in games]
+
     return {
         "wins": {name: winners.count(name) for name in names.values()},
         "games": [
@@ -253,21 +263,23 @@ def head_to_head(team_a, team_b, season):
                 "date": g["game_date"].isoformat(),
                 "home": names[g["home_team_id"]],
                 "winner": winner,
-                "score": f"{max(g['home_pts'], g['away_pts'])}-{min(g['home_pts'], g['away_pts'])}",
+                "score": f"{max(g['home_pts'], g['away_pts'])}-{min(g['home_pts'], g['away_pts'])}"
             }
             for g, winner in zip(games, winners, strict = True)
-        ],
+        ]
     }
-
 
 def get_compare_teams(team_a, team_b, season = None, **filters):
     a = get_team_stats(team_a, season, **filters)
     b = get_team_stats(team_b, season, **filters)
+
     if not a["games"] or not b["games"]:
         return {"teams": [a, b], "note": "One of the teams has no games that match."}
+
     # half a game for every win or loss ahead
     ahead = ((a["wins"] - b["wins"]) + (b["losses"] - a["losses"])) / 2
     leader, other = (a, b) if ahead >= 0 else (b, a)
+
     return {
         "teams": [a, b],
         "better_record": leader["team"] if ahead else "tied",
@@ -275,11 +287,11 @@ def get_compare_teams(team_a, team_b, season = None, **filters):
         "win_pct_gap": round(abs(a["win_pct"] - b["win_pct"]), 3),
         "points_scored_gap": {
             "more": max(a, b, key = lambda t: t["points_scored_per_game"])["team"],
-            "by": round(abs(a["points_scored_per_game"] - b["points_scored_per_game"]), 1),
+            "by": round(abs(a["points_scored_per_game"] - b["points_scored_per_game"]), 1)
         },
         "points_allowed_gap": {
             "fewer": min(a, b, key = lambda t: t["points_allowed_per_game"])["team"],
-            "by": round(abs(a["points_allowed_per_game"] - b["points_allowed_per_game"]), 1),
+            "by": round(abs(a["points_allowed_per_game"] - b["points_allowed_per_game"]), 1)
         },
-        "head_to_head": head_to_head(team_a, team_b, a["season"]),
+        "head_to_head": head_to_head(team_a, team_b, a["season"])
     }

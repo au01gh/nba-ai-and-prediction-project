@@ -1,24 +1,22 @@
-"""grade saved answers by hand against rubrics.yaml
+# grade saved answers by hand against rubrics.yaml
+#
+# run from the repo root with:
+#   api/.venv/bin/python evals/rubric-eval/rubric_eval.py evals/check-eval/results/<file>.jsonl
 
-run from the repo root with:
-  api/.venv/bin/python evals/rubric-eval/rubric_eval.py evals/check-eval/results/<file>.jsonl
-"""
-
+from datetime import date
+from pathlib import Path
 import argparse
 import csv
 import json
-from datetime import date
-from pathlib import Path
-
 import yaml
 
 HERE = Path(__file__).resolve().parent
 EVALS = HERE.parent
 
-
+# the criteria for one question
 def criteria_for(q, rubrics):
-    """the criteria for one question"""
     names = []
+
     if q["category"] == "news":
         names.append("news")
     elif q["must_refuse"]:
@@ -27,82 +25,93 @@ def criteria_for(q, rubrics):
         names.append("schedule")  # upcoming games have no season to give
     else:
         names.append("answer")
+
         if str(q.get("answer", "")).startswith("live:"):
             names.append("live")
+
         if q.get("must_estimate"):
             names.append("prediction")
+
     extra = rubrics.get("extra", {}).get(q["id"], [])
     return [c for n in names for c in rubrics["sets"][n]] + extra
 
-
+# points earned over positive points possible, kept between 0 and 1
 def score(grades):
-    """points earned over positive points possible, kept between 0 and 1"""
     possible = sum(g["points"] for g in grades if g["points"] > 0)
     earned = sum(g["points"] for g in grades if g["met"])
     return min(max(earned / possible, 0), 1) if possible else None
 
-
+# article text by link, from the local news cache
 def snippets():
-    """article text by link, from the local news cache"""
     cache = EVALS / "check-eval" / "evidence_cache.json"
     found = json.loads(cache.read_text()) if cache.exists() else {}
     return {a["url"]: a.get("snippet", "") for r in found.values() for a in r.get("articles", [])}
-
 
 def show(row, q, text):
     print("\n" + "=" * 80)
     print(f"{row['id']} ({row['category']})  {q['question']}")
     print(f"Expected: {q.get('answer', '')}   checked value: {row.get('truth')}")
+
     for c in row["calls"]:
         print(f"\n-- tool {c['name']} {c['arguments']}")
         articles = c["result"].get("articles") if isinstance(c["result"], dict) else None
+
         if not articles:
             print(json.dumps(c["result"], default = str)[:1500])
+
         for i, a in enumerate(articles or [], 1):
             body = text.get(a["url"], "(not in the local news cache)")
             print(f"[{i}] {a.get('date', '')} {a.get('title', '')}\n    {' '.join(body.split())}")
+
     print("\n-- answer\n" + (row["answer"].strip() or "(empty)"))
     print()
-
 
 def ask(criterion):
     while True:
         key = input(f"  {criterion['points']:+d} {criterion['axis']:13} {criterion['criterion']}? ")
+
         if key.strip().lower() in ("y", "n", "q"):
             return key.strip().lower()
-
 
 def report(graded, results_file, record, grader = "by hand"):
     print()
     rows = [(g["category"], score(g["grades"])) for g in graded]
     categories = {}
+
     for category, s in rows:
         categories.setdefault(category, []).append(s)
+
     for category, scores in categories.items():
         print(f"{category:17} {sum(scores) / len(scores):.0%}")
+
     overall = sum(s for _, s in rows) / len(rows)
     print(f"{'total':17} {overall:.0%}")
     # score by axis
     axes = {}
+
     for g in graded:
         for c in g["grades"]:
             axes.setdefault(c["axis"], []).append(c)
+
     print()
+
     for axis, grades in axes.items():
         print(f"{axis:17} {score(grades):.0%}")
 
     if not record:
         return
+
     runs = HERE / "rubric_runs.csv"
     new_file = not runs.exists() or runs.stat().st_size == 0
+
     with runs.open("a", newline = "") as f:
         writer = csv.writer(f)
+
         if new_file:
             writer.writerow(["date", "results", "grader", "questions", "score"])
-        writer.writerow(
-            [date.today().isoformat(), results_file.name, grader, len(rows), f"{overall:.3f}"]
-        )
 
+        writer.writerow(
+            [date.today().isoformat(), results_file.name, grader, len(rows), f"{overall:.3f}"])
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -119,20 +128,28 @@ if __name__ == "__main__":
     rows = [json.loads(line) for line in args.results.read_text().splitlines()]
     text = snippets()
     new = False
+
     for row in rows:
         if row["id"] in done:
             continue
+
         q = questions[row["id"]]
         show(row, q, text)
         grades = []
+
         for c in criteria_for(q, rubrics):
             key = ask(c)
+
             if key == "q":
                 raise SystemExit(f"Stopped. Grades so far are in {out}.")
+
             grades.append({**c, "met": key == "y"})
+
         graded.append({"id": row["id"], "category": row["category"], "grades": grades})
+
         with out.open("a") as f:
             f.write(json.dumps(graded[-1]) + "\n")
+
         print(f"  score {score(grades):.0%}")
         new = True
 

@@ -1,11 +1,10 @@
-"""checks the eval scoring on made-up answers
+# checks the eval scoring on made-up answers
+#
+# run from evals/ with: ../api/.venv/bin/python -m tests.test_run_eval
 
-run from evals/ with: ../api/.venv/bin/python -m tests.test_run_eval
-"""
-
+from pathlib import Path
 import math
 import sys
-from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "check-eval"))
 
@@ -20,6 +19,8 @@ assert not number_ok("no numbers here", 3, 0)
 assert not number_ok("57.1%", math.nan, 0.001)  # a missing tool result never passes
 assert number_ok("a .451 win rate", 0.451, 0.002)  # leading dot
 assert number_ok("They shoot 39.6 % from three", 0.396, 0.002)  # space before %
+assert number_ok("They won 76.5 percent of them", 0.765, 0.002)  # percent as a word
+assert not number_ok("They won 44 percent of them", 0.451, 0.002)
 assert number_ok("They lead by three games", 3, 0)  # number word
 assert not number_ok("version 1.2.3", 2.3, 0)  # no number read from inside another
 
@@ -70,8 +71,8 @@ article = {
     **news_call,
     "result": {
         "team": "x",
-        "articles": [{"url": url, "title": "t", "date": "d", "snippet": "long"}],
-    },
+        "articles": [{"url": url, "title": "t", "date": "d", "snippet": "long"}]
+    }
 }
 assert saved(article)["result"]["articles"] == [{"title": "t", "url": url, "date": "d"}]
 assert saved(call) == call  # other tools keep everything

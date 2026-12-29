@@ -1,27 +1,22 @@
-"""checks the agent loop with a fake model
+# checks the agent loop with a fake model
+#
+# run from api/ with: python -m tests.test_agent
 
-run from api/ with: python -m tests.test_agent
-"""
-
-import json
 from types import SimpleNamespace as NS
-
+import json
 import agent
 
 calls = []
-
 
 def tool_call(i):
     function = NS(name = "get_team_stats", arguments = json.dumps({"team": "Warriors"}))
     return NS(index = 0, id = f"call{i}", function = function)
 
-
 def chunk(content = None, tool_calls = None):
     return NS(choices = [NS(delta = NS(content = content, tool_calls = tool_calls))])
 
-
+# a model that never stops asking for tools
 def always_wants_tools(**kwargs):
-    """a model that never stops asking for tools"""
     calls.append(kwargs["tool_choice"])
     i = len(calls)
     function = NS(name = "get_team_stats", arguments = '{"team": ')
@@ -29,13 +24,13 @@ def always_wants_tools(**kwargs):
     rest = NS(index = 0, id = None, function = NS(name = None, arguments = '"Warriors"}'))
     return iter([NS(choices = []), chunk(tool_calls = [first]), chunk(tool_calls = [rest])])
 
-
 def answers_after_one_tool(**kwargs):
     calls.append(kwargs["messages"][-1])
+
     if len(calls) == 1:
         return iter([chunk(tool_calls = [tool_call(1)])])
-    return iter([chunk("Warriors are "), chunk("14-13.")])
 
+    return iter([chunk("Warriors are "), chunk("14-13.")])
 
 seen = []
 agent.TOOLS["get_team_stats"] = lambda **kwargs: seen.append(kwargs) or {"wins": 1}
@@ -53,13 +48,11 @@ agent.litellm.completion = answers_after_one_tool
 assert list(agent.answer([{"role": "user", "content": "hi"}])) == ["Warriors are", " 14-13."]
 assert calls[-1]["role"] == "tool" and calls[-1]["content"] == '{"wins": 1}', calls
 
-
 def always_wants_news(**kwargs):
     calls.append(kwargs["messages"][-1])
     function = NS(name = "get_nba_news", arguments = "{}")
     call = NS(index = 0, id = f"call{len(calls)}", function = function)
     return iter([chunk(tool_calls = [call])])
-
 
 # news searches stop at their own limit
 calls.clear()
@@ -70,21 +63,20 @@ agent.litellm.completion = always_wants_news
 assert len(searched) == agent.MAX_NEWS_SEARCHES, searched
 assert "News search limit" in calls[-1]["content"], calls[-1]
 
-
 def cites_news(**kwargs):
     calls.append(kwargs["messages"][-1])
+
     if len(calls) == 1:
         function = NS(name = "get_nba_news", arguments = "{}")
         return iter([chunk(tool_calls = [NS(index = 0, id = "call1", function = function)])])
+
     return iter(
         [
             chunk("Curry is out 【"),
             chunk("2†L1"),
             chunk("】. Moody too [1, 2]. No [9]."),
-            chunk(" [x"),
-        ]
-    )
-
+            chunk(" [x")
+        ])
 
 # citations are numbered in order
 calls.clear()
@@ -94,9 +86,9 @@ agent.TOOLS["get_nba_news"] = lambda **kwargs: {
             "title": "Out [x](http://evil.com) *",
             "url": "https://a.com/1",
             "date": "2026-12-18",
-            "snippet": "",
+            "snippet": ""
         },
-        {"title": "Moody", "url": "https://www.b.com/(2)", "date": "2026-12-19", "snippet": ""},
+        {"title": "Moody", "url": "https://www.b.com/(2)", "date": "2026-12-19", "snippet": ""}
     ]
 }
 agent.litellm.completion = cites_news
@@ -122,12 +114,11 @@ past = {"role": "assistant", "content": f"Curry is out [1].{head}1. {a}"}
 "".join(agent.answer([{"role": "user", "content": "why [1]?"}, past]))
 assert [m["content"] for m in sent[0][1:]] == ["why [1]?", "Curry is out."], sent
 
-
 def talks_first(**kwargs):
     if kwargs["messages"][-1]["role"] == "tool":
         return iter([chunk("They won.")])
-    return iter([chunk("Let me check."), chunk(tool_calls = [tool_call(1)])])
 
+    return iter([chunk("Let me check."), chunk(tool_calls = [tool_call(1)])])
 
 # text before a tool call does not run into the answer
 agent.litellm.completion = talks_first
@@ -141,51 +132,58 @@ assert sorted(names) == sorted(agent.TOOLS) and all(n.startswith("get_") for n i
 assert agent.run_tool("nope", "{}") == {"error": "Unknown tool nope."}
 assert "error" in agent.run_tool("get_team_stats", "not json")
 
-
 # one retry after a per-minute limit
 def limited(text):
     tries = []
 
     def fake(**kwargs):
         tries.append(1)
+
         if len(tries) == 1:
             raise agent.litellm.RateLimitError(text, "groq", "x")
+
         return iter([chunk("ok")])
 
     return fake, tries
 
-
 agent.time.sleep = lambda seconds: None
 agent.os.environ.pop("FALLBACK_MODEL_NAME", None)
+
 for text, retried in (
     ("Rate limit on tokens per minute (TPM). Please try again in 7.5s.", True),
     ("Rate limit on requests per day (RPD). Please try again in 1m2.3s.", False),
-    ("Rate limit on tokens per minute (TPM). Please try again in 1m2.3s.", False),
+    ("Rate limit on tokens per minute (TPM). Please try again in 1m2.3s.", False)
 ):
     agent.litellm.completion, tries = limited(text)
+
     try:
         assert "".join(agent.answer([{"role": "user", "content": "hi"}])) == "ok" and retried, text
     except agent.litellm.RateLimitError:
         assert not retried, text
+
     assert len(tries) == (2 if retried else 1), text
 
 # the fallback model answers when the limit lasts
 agent.os.environ["FALLBACK_MODEL_NAME"] = "cloudflare/backup"
+
 for text, groq_tries in (
     ("Rate limit on requests per day (RPD). Please try again in 1m2.3s.", 1),
-    ("Rate limit on tokens per minute (TPM). Please try again in 7.5s.", 2),
+    ("Rate limit on tokens per minute (TPM). Please try again in 7.5s.", 2)
 ):
     models = []
 
     def groq_out(models = models, text = text, **kwargs):
         models.append(kwargs["model"])
+
         if kwargs["model"] != "cloudflare/backup":
             raise agent.litellm.RateLimitError(text, "groq", "x")
+
         return iter([chunk("ok")])
 
     agent.litellm.completion = groq_out
     assert "".join(agent.answer([{"role": "user", "content": "hi"}])) == "ok", text
     assert models == [agent.os.environ["MODEL_NAME"]] * groq_tries + ["cloudflare/backup"], models
+
 del agent.os.environ["FALLBACK_MODEL_NAME"]
 
 print("ok")

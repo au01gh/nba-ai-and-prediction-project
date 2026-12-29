@@ -10,21 +10,27 @@ const today = () => new Date().toDateString();
 
 export function readQuestionsUsed(): number {
   let raw = memory;
+
   try {
     raw = localStorage.getItem(QUOTA_KEY) ?? memory;
   } catch {}
+
   try {
     const saved = JSON.parse(raw);
+
     if (saved.day === today()) return Number(saved.used) || 0;
   } catch {}
+
   return 0;
 }
 
 export function writeQuestionsUsed(questionsUsed: number) {
   memory = JSON.stringify({ day: today(), used: Math.max(0, questionsUsed) });
+
   try {
     localStorage.setItem(QUOTA_KEY, memory);
   } catch {}
+
   window.dispatchEvent(new Event(QUOTA_CHANGED));
 }
 
@@ -32,6 +38,7 @@ function subscribe(update: () => void) {
   window.addEventListener("storage", update); // other tabs
   window.addEventListener(QUOTA_CHANGED, update);
   const timer = setInterval(update, 20_000); // midnight reset
+
   return () => {
     window.removeEventListener("storage", update);
     window.removeEventListener(QUOTA_CHANGED, update);

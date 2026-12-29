@@ -1,10 +1,8 @@
-"""checks games, schedule, rankings, clutch, and late-game records against published numbers
-
-run from api/ with: python -m tests.test_games
-"""
+# checks games, schedule, rankings, clutch, and late-game records against published numbers
+#
+# run from api/ with: python -m tests.test_games
 
 from datetime import date, timedelta
-
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -13,22 +11,20 @@ from tools import games
 from tools.rankings import get_clutch_stats, get_late_game_record, get_rankings
 from tools.stats import get_compare_teams, get_team_stats
 
-
 def top(stat, season, n = 5):
     return [(t["rank"], t["team"], t["value"]) for t in get_rankings(stat, season)["teams"][:n]]
-
 
 # 2015-16 leaders
 assert top("offensive_rating", "2015-16", 3) == [
     (1, "Golden State Warriors", 114.5),
     (2, "Oklahoma City Thunder", 113.1),
-    (3, "Cleveland Cavaliers", 110.9),
+    (3, "Cleveland Cavaliers", 110.9)
 ]
 assert top("defensive_rating", "2015-16", 6)[0] == (1, "San Antonio Spurs", 99.0)
 assert [t[0] for t in top("defensive_rating", "2015-16", 6)] == [1, 2, 3, 4, 5, 5]
 assert top("three_pt_pct", "2015-16", 2) == [
     (1, "Golden State Warriors", 0.416),
-    (2, "San Antonio Spurs", 0.375),
+    (2, "San Antonio Spurs", 0.375)
 ]
 assert len(get_rankings("win_pct")["teams"]) == 30
 
@@ -42,7 +38,7 @@ for args, games_wins in (
     (("Warriors", "trailing", 5, 60, "home", "2025-26"), (17, 0)),
     (("Lakers", "leading", 10, 120, "all", "2025-26"), (36, 36)),
     (("Celtics", "trailing", 3, 30, "away", "2015-16"), (21, 1)),
-    (("Knicks", "trailing", 1, 300, "all", "2025-26"), (41, 12)),
+    (("Knicks", "trailing", 1, 300, "all", "2025-26"), (41, 12))
 ):
     got = get_late_game_record(*args)
     assert (got["games"], got["wins"]) == games_wins, (args, got)

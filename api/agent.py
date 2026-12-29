@@ -1,17 +1,7 @@
-import json
-import logging
-import os
-import re
-import time
-import uuid
 from datetime import datetime
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
-
-import litellm
-import psycopg
 from dotenv import load_dotenv
-
 from tools.calc import CALCULATION_TOOL, get_calculation
 from tools.games import RECENT_GAMES_TOOL, SCHEDULE_TOOL, get_recent_games, get_schedule
 from tools.news import NBA_NEWS_TOOL, get_nba_news
@@ -21,7 +11,7 @@ from tools.predict import (
     OUTLOOK_TOOL,
     get_game_prediction,
     get_model_info,
-    get_outlook,
+    get_outlook
 )
 from tools.rankings import (
     CLUTCH_STATS_TOOL,
@@ -29,9 +19,17 @@ from tools.rankings import (
     RANKINGS_TOOL,
     get_clutch_stats,
     get_late_game_record,
-    get_rankings,
+    get_rankings
 )
 from tools.stats import COMPARE_TEAMS_TOOL, TEAM_STATS_TOOL, get_compare_teams, get_team_stats
+import json
+import logging
+import os
+import re
+import time
+import uuid
+import litellm
+import psycopg
 
 load_dotenv()
 
@@ -49,7 +47,7 @@ TOOLS = {
     "get_nba_news": get_nba_news,
     "get_game_prediction": get_game_prediction,
     "get_outlook": get_outlook,
-    "get_model_info": get_model_info,
+    "get_model_info": get_model_info
 }
 SCHEMAS = [
     TEAM_STATS_TOOL,
@@ -63,7 +61,7 @@ SCHEMAS = [
     NBA_NEWS_TOOL,
     GAME_PREDICTION_TOOL,
     OUTLOOK_TOOL,
-    MODEL_INFO_TOOL,
+    MODEL_INFO_TOOL
 ]
 
 PROMPT = """You are Courtside, an NBA assistant for team-level questions.
@@ -109,26 +107,27 @@ NEWS_NOTE = (
 SOURCES = "\n\n---\n\n**Sources**\n\n"
 CITATION = re.compile(r" *\[(\d+(?:\s*,\s*\d+)*)(?:†[^\]]*)?\]")
 
-
+# renumber citations in the order they appear and add their urls to cited
 def number_sources(text, articles, cited):
-    """renumber citations in the order they appear and add their urls to cited"""
-
     def numbers(match):
         out = ""
+
         for i in match[1].split(","):
             if article := articles.get(int(i)):
                 if article["url"] not in cited:
                     cited.append(article["url"])
+
                 out += f"[{cited.index(article['url']) + 1}]"
+
         return out and " " + out
 
     return CITATION.sub(numbers, text)
 
-
+# the articles listed under an answer
 def source_list(articles, cited):
-    """the articles listed under an answer"""
     by_url = {a["url"]: a for a in articles.values()}
     lines = []
+
     # list every article if the model forgot to cite
     for n, url in enumerate(cited or by_url, 1):
         a = by_url[url]
@@ -137,19 +136,20 @@ def source_list(articles, cited):
         title = re.sub(r"([\\`*_\[\]<>~&])", r"\\\1", " ".join(a["title"].split())) or site
         link = url.replace("(", "%28").replace(")", "%29")
         lines.append(f"{n}. [{title}]({link})  \n   {site}, {a['date']}")
+
     return SOURCES + "\n".join(lines)
 
-
+# drop old citations, since article ids restart at 1 every question
 def without_sources(message):
-    """drop old citations, since article ids restart at 1 every question"""
     if message["role"] != "assistant":
         return message
-    return {**message, "content": CITATION.sub("", message["content"].split(SOURCES)[0])}
 
+    return {**message, "content": CITATION.sub("", message["content"].split(SOURCES)[0])}
 
 def run_tool(name, arguments):
     if name not in TOOLS:
         return {"error": f"Unknown tool {name}."}
+
     try:
         return TOOLS[name](**json.loads(arguments or "{}"))
     # let the model fix its bad arguments
@@ -159,40 +159,45 @@ def run_tool(name, arguments):
         logging.exception("tool %s failed", name)
         return {"error": "The database is unavailable right now."}
 
-
+# call the model, retry once on a short limit, then use the fallback model
 def completion(**kwargs):
-    """call the model, retry once on a short limit, then use the fallback model"""
     try:
         return litellm.completion(**kwargs)
     except litellm.RateLimitError as e:
         error = e
+
     # matches "try again in 7.5s" or "in 1m2.3s"
     wait = re.search(r"try again in (?:(\d+)m)?([\d.]+)s", str(error))
     seconds = wait and 60 * int(wait.group(1) or 0) + float(wait.group(2))
+
     if "per day" not in str(error) and seconds and seconds <= 20:
         time.sleep(seconds + 0.5)
+
         try:
             return litellm.completion(**kwargs)
         except litellm.RateLimitError as e:
             error = e
+
     fallback_model_name = os.environ.get("FALLBACK_MODEL_NAME")
+
     if not fallback_model_name or fallback_model_name == kwargs["model"]:
         raise error
+
     logging.warning("%s is rate limited, answering with %s", kwargs["model"], fallback_model_name)
     return litellm.completion(**{**kwargs, "model": fallback_model_name})
 
-
+# yield the reply, running the tools the model asks for
 def answer(messages):
-    """yield the reply, running the tools the model asks for"""
-    # the NBA day is Eastern time
+    # the nba day is eastern time
     today = datetime.now(ZoneInfo("America/New_York"))
     messages = [
         {"role": "system", "content": PROMPT.format(today = today.strftime("%A %Y-%m-%d"))},
-        *map(without_sources, messages),
+        *map(without_sources, messages)
     ]
     calls = searches = 0
     articles, cited = {}, []
-    trace = str(uuid.uuid4())  # groups one question's model calls in Langfuse
+    trace = str(uuid.uuid4())  # groups one question's model calls in langfuse
+
     # the last round runs with tools off
     for round_ in range(1, MAX_TOOL_CALLS + 2):
         stream = completion(
@@ -207,14 +212,16 @@ def answer(messages):
             metadata = {
                 "trace_id": trace,
                 "trace_name": "chat",
-                "generation_name": f"round {round_}",
-            },
-        )
+                "generation_name": f"round {round_}"
+            })
         text, held, wanted = "", "", {}
+
         for chunk in stream:
             if not chunk.choices:
                 continue
+
             delta = chunk.choices[0].delta
+
             if delta.content:
                 # the model often writes 【2】 instead of [2]
                 piece = delta.content.replace("【", "[").replace("】", "]")
@@ -222,26 +229,35 @@ def answer(messages):
                 held += piece
                 # hold back a citation split over two pieces
                 start = held.rfind("[")
+
                 if start == -1 or "]" in held[start:] or len(held) - start > 30:
                     start = len(held)
+
                 # hold back spaces before a citation
                 start = len(held[:start].rstrip(" "))
                 ready, held = held[:start], held[start:]
+
                 if ready:
                     yield number_sources(ready, articles, cited)
+
             for piece in delta.tool_calls or []:
                 call = wanted.setdefault(piece.index, {"id": "", "name": "", "arguments": ""})
                 call["id"] = piece.id or call["id"]
                 call["name"] += piece.function.name or ""
                 call["arguments"] += piece.function.arguments or ""
+
         if held:
             yield held
+
         if not wanted:
             if articles:
                 yield source_list(articles, cited)
+
             return
+
         if text.strip():
             yield "\n\n"  # start a new paragraph
+
         messages.append(
             {
                 "role": "assistant",
@@ -250,30 +266,34 @@ def answer(messages):
                     {
                         "id": c["id"],
                         "type": "function",
-                        "function": {"name": c["name"], "arguments": c["arguments"]},
+                        "function": {"name": c["name"], "arguments": c["arguments"]}
                     }
                     for c in wanted.values()
-                ],
-            }
-        )
+                ]
+            })
+
         for c in wanted.values():
             calls += 1
             searches += c["name"] == "get_nba_news"
+
             if calls > MAX_TOOL_CALLS:
                 result = {"error": "Tool limit reached. Answer with what you have."}
             elif c["name"] == "get_nba_news" and searches > MAX_NEWS_SEARCHES:
                 result = {"error": "News search limit reached. Answer with what you have."}
             else:
                 result = run_tool(c["name"], c["arguments"])
+
             if "articles" in result:
                 shown = []
+
                 for a in result["articles"]:
                     articles[len(articles) + 1] = a
                     shown.append(
-                        {"id": len(articles), **{k: v for k, v in a.items() if k != "url"}}
-                    )
+                        {"id": len(articles), **{k: v for k, v in a.items() if k != "url"}})
+
                 result = {**result, "articles": shown, "note": NEWS_NOTE}
+
             messages.append(
-                {"role": "tool", "tool_call_id": c["id"], "content": json.dumps(result)}
-            )
+                {"role": "tool", "tool_call_id": c["id"], "content": json.dumps(result)})
+
     yield "Sorry, I could not finish that answer. Try asking a simpler question."

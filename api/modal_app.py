@@ -1,4 +1,4 @@
-"""deploy with: modal deploy api/modal_app.py"""
+# deploy with: modal deploy api/modal_app.py
 
 import modal
 
@@ -19,7 +19,6 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = (
 with image.imports():
     from main import app as web_app
 
-
 # one container, always warm and never more, to cap the cost
 @app.function(
     secrets = [
@@ -28,23 +27,20 @@ with image.imports():
             {
                 "SUPABASE_URL": "https://ewwrtxdjhgyblvqocyfw.supabase.co",
                 "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-                # used when Groq is rate limited
-                "FALLBACK_MODEL_NAME": "cloudflare/@cf/openai/gpt-oss-120b",
-            }
-        ),
+                # used when groq is rate limited
+                "FALLBACK_MODEL_NAME": "cloudflare/@cf/openai/gpt-oss-120b"
+            })
     ],
     min_containers = 1,
     max_containers = 1,
     enable_memory_snapshot = True,
     routing_region = "us-west",
-    # next to Supabase
-    region = "us-west",
-)
+    # next to supabase
+    region = "us-west")
 @modal.concurrent(max_inputs = 20)
 @modal.asgi_app(label = "api")
 def api():
     import os
-
     import sentry_sdk
 
     # started after the snapshot is restored
@@ -52,12 +48,12 @@ def api():
         sentry_sdk.init(
             dsn = os.environ["SENTRY_DSN"],
             traces_sample_rate = 0.1,
-            # keep visitors' questions, answers, and IP addresses out of Sentry
+            # keep visitors' questions, answers, and ip addresses out of sentry
             data_collection = {
                 "user_info": False,
                 "http_bodies": [],
                 "gen_ai": {"inputs": False, "outputs": False},
-                "stack_frame_variables": False,
-            },
-        )
+                "stack_frame_variables": False
+            })
+
     return web_app

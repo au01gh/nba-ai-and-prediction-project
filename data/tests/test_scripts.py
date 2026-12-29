@@ -1,14 +1,11 @@
-"""checks the schedule and clutch scripts on made-up data
-
-run from data/ with: python -m tests.test_scripts
-"""
+# checks the schedule and clutch scripts on made-up data
+#
+# run from data/ with: python -m tests.test_scripts
 
 from datetime import date
-
-import pandas as pd
-
 from load_clutch import COLUMNS, late_scores, summarize
 from schedule_update import season_file, trim_schedule
+import pandas as pd
 
 assert season_file(date(2026, 12, 20)) == "LeagueSchedule26_27.csv"
 assert season_file(date(2027, 9, 30)) == "LeagueSchedule26_27.csv"
@@ -20,16 +17,13 @@ raw = pd.DataFrame(
         "gameId": ["22600001", "12600001", "22601202"],
         "gameDateTimeEst": ["2026-10-20 19:30:00"] * 3,
         "homeTeamId": [1, 1, 0],
-        "awayTeamId": [2, 2, 0],
-    }
-)
+        "awayTeamId": [2, 2, 0]
+    })
 assert trim_schedule(raw, [1, 2]).game_id.tolist() == ["0022600001"]
-
 
 def play(game, clock, kind, team, home, away, result = None, location = None):
     values = [game, 4, clock, None, 0, kind, team, None, location, home, away, result]
     return dict(zip(COLUMNS, values, strict = True))
-
 
 plays = [
     # game 1 is within 5 with 5:00 left
@@ -41,7 +35,7 @@ plays = [
     # game 2 only gets close at the final buzzer
     play("22600002", "PT06M00.00S", "2pt", 1, 90, 82, "Made"),
     play("22600002", "PT00M00.00S", "3pt", 2, 90, 85, "Made"),
-    play("22600002", "PT00M00.00S", "period", None, 90, 85),
+    play("22600002", "PT00M00.00S", "period", None, 90, 85)
 ]
 games = pd.DataFrame(
     {
@@ -51,9 +45,8 @@ games = pd.DataFrame(
         "home_team_id": 1,
         "away_team_id": 2,
         "home_pts": [100, 90],
-        "away_pts": [88, 85],
-    }
-)
+        "away_pts": [88, 85]
+    })
 plays = pd.DataFrame(plays).assign(game_id = lambda p: "00" + p.gameId)
 plays["orderNumber"] = plays.orderNumber.astype(float)
 got = summarize(plays, games).set_index("team_id")
@@ -67,6 +60,6 @@ assert got.values.tolist() == [
     ["0022600001", 120, 98, 88],
     ["0022600001", 60, 100, 88],
     ["0022600002", 300, 90, 82],
-    ["0022600002", 0, 90, 85],
+    ["0022600002", 0, 90, 85]
 ], got
 print("ok")

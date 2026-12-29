@@ -1,8 +1,7 @@
-"""one team's last results and next games"""
+# one team's last results and next games
 
 from db import query
 from tools.stats import find_team
-
 
 def schema(name, description):
     return {
@@ -16,38 +15,35 @@ def schema(name, description):
                     "team": {"type": "string"},
                     "n": {
                         "type": ["integer", "null"],
-                        "description": "How many games, 1 to 20. Default 5.",
-                    },
+                        "description": "How many games, 1 to 20. Default 5."
+                    }
                 },
-                "required": ["team"],
-            },
-        },
+                "required": ["team"]
+            }
+        }
     }
-
 
 RECENT_GAMES_TOOL = schema(
     "get_recent_games",
     "A team's last n games this season with date, opponent, score, and result, "
-    "plus its current winning or losing streak.",
-)
+    "plus its current winning or losing streak.")
 SCHEDULE_TOOL = schema(
     "get_schedule",
     "A team's next n regular season games with date, opponent, days of rest before the game "
-    "(0 is a back-to-back) and the opponent's record.",
-)
-
+    "(0 is a back-to-back) and the opponent's record.")
 
 def game_count(n):
     n = 5 if n is None else int(n)
+
     if not 1 <= n <= 20:
         raise ValueError("n must be between 1 and 20.")
-    return n
 
+    return n
 
 def get_recent_games(team, n = None):
     t, n = find_team(team), game_count(n)
-    games = query(
-        """
+
+    sql = """
         select g.game_date, g.season, g.home_team_id = %(team)s as is_home, o.name as opponent,
                case when g.home_team_id = %(team)s then g.home_pts else g.away_pts end as pts,
                case when g.home_team_id = %(team)s then g.away_pts else g.home_pts end as opp_pts
@@ -56,13 +52,15 @@ def get_recent_games(team, n = None):
         where %(team)s in (g.home_team_id, g.away_team_id)
           and g.season = (select max(season) from games)
         order by g.game_date desc
-        """,
-        {"team": t["team_id"]},
-    )
+    """
+    games = query(sql, {"team": t["team_id"]})
+
     if not games:
         return {"team": t["name"], "games": [], "note": "No games played yet this season."}
+
     won = [g["pts"] > g["opp_pts"] for g in games]
     streak = next((i for i, w in enumerate(won) if w != won[0]), len(won))
+
     return {
         "team": t["name"],
         "season": games[0]["season"],
@@ -74,18 +72,16 @@ def get_recent_games(team, n = None):
                 "opponent": g["opponent"],
                 "venue": "home" if g["is_home"] else "away",
                 "result": "won" if w else "lost",
-                "score": f"{g['pts']}-{g['opp_pts']}",
+                "score": f"{g['pts']}-{g['opp_pts']}"
             }
             for g, w in zip(games[:n], won[:n], strict = True)
-        ],
+        ]
     }
-
 
 def get_schedule(team, n = None):
     t, n = find_team(team), game_count(n)
     # rest needs the whole season
-    games = query(
-        """
+    sql = """
         with mine as (
           select game_id, game_date, home_team_id = %(team)s as is_home,
                  case when home_team_id = %(team)s then away_team_id else home_team_id end as opp,
@@ -107,11 +103,12 @@ def get_schedule(team, n = None):
           and not exists (select from games g where g.game_id = m.game_id)
         order by m.game_date
         limit %(n)s
-        """,
-        {"team": t["team_id"], "n": n},
-    )
+    """
+    games = query(sql, {"team": t["team_id"], "n": n})
+
     if not games:
         return {"team": t["name"], "games": [], "note": "No upcoming regular season games."}
+
     return {
         "team": t["name"],
         "games": [
@@ -121,8 +118,8 @@ def get_schedule(team, n = None):
                 "venue": "home" if g["is_home"] else "away",
                 "rest_days": g["rest_days"],
                 "opponent_record": f"{g['wins'] or 0}-{(g['played'] or 0) - (g['wins'] or 0)}",
-                "opponent_win_pct": round(g["wins"] / g["played"], 3) if g["played"] else None,
+                "opponent_win_pct": round(g["wins"] / g["played"], 3) if g["played"] else None
             }
             for g in games
-        ],
+        ]
     }
