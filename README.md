@@ -85,6 +85,8 @@ Note: `question_log` counts questions for the daily limit, and DB migrations are
 
 This is an XGBoost classifier that gives the home team's chance of winning a game. The model was tested with different combinations of tree depth (2, 3, or 4) and learning rate (0.03 or 0.10).
 
+The [prediction model](https://huggingface.co/au01hf/nba-ai-and-prediction-project) and [prediction model dataset](https://huggingface.co/datasets/au01hf/nba-ai-and-prediction-project) are located on Hugging Face. More details about the model can be found there.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/prediction-model-dark.svg">
   <img alt="Prediction model: finished games become training, validation, and testing data, and the best of 6 models goes to Hugging Face and the API" src="diagrams/prediction-model-light.svg">
