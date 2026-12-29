@@ -1,5 +1,4 @@
-// Sign-in with no form: a Cloudflare Turnstile bot check, then a Supabase anonymous account.
-// Supabase verifies the Turnstile token, and the API checks the Supabase token on every question.
+// invisible sign-in with a Turnstile bot check and a Supabase anonymous account
 import { createClient } from "@supabase/supabase-js";
 
 declare global {
@@ -26,7 +25,7 @@ const supabase = createClient(
 
 let signingIn: Promise<string> | null = null;
 
-/** The visitor's access token, signing them in first if needed. Supabase refreshes it. */
+/** The visitor's access token, signing them in first if needed. supabase refreshes it. */
 export async function accessToken(): Promise<string> {
   const { data } = await supabase.auth.getSession();
   if (data.session) return data.session.access_token;
@@ -53,8 +52,9 @@ async function botCheck(): Promise<string> {
   }
   return new Promise((resolve, reject) => {
     const box = document.createElement("div");
-    // Managed mode shows a checkbox to the few visitors Cloudflare is unsure about: keep it in view.
-    box.style.cssText = "position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:50";
+    // keep the bot check in view when it shows a checkbox
+    box.style.cssText =
+      "position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:50";
     document.body.appendChild(box);
     const done = () => {
       window.turnstile!.remove(id);

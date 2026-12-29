@@ -1,9 +1,6 @@
-"""Download the Eoin Moore dataset and keep regular season games from 2010-11 on.
+"""save regular season games from 2010-11 on to Hugging Face
 
-Writes teams, games and team_box as Parquet to data/out, then uploads them to the
-private Hugging Face dataset nba-ai-and-prediction-project.
-Needs HF_TOKEN in .env or the environment.
-Run with: python data/trim_raw.py
+run from the repo root with: python data/trim_raw.py
 """
 
 import os
@@ -34,27 +31,27 @@ BOX_COLUMNS = {
 
 
 def read(name):
-    return pd.read_csv(SOURCE + name, dtype={"gameId": str}, low_memory=False)
+    return pd.read_csv(SOURCE + name, dtype = {"gameId": str}, low_memory = False)
 
 
 def regular_season(df):
-    """Game IDs look like 0022500651: 002 is regular season, 25 is 2025-26."""
-    # The gameType label is blank for most of 2021-22, so use the ID instead.
+    """game IDs like 0022500651, where 002 is regular season and 25 is 2025-26"""
+    # the gameType label is blank for most of 2021-22
     game_id = df.gameId.str.zfill(10)
     year = game_id.str[3:5].astype(int)
-    df = df.assign(game_id=game_id, year=year)
+    df = df.assign(game_id = game_id, year = year)
     return df[game_id.str.startswith("002") & year.between(10, 45)]
 
 
 def trim(histories, raw_games, raw_box):
     g = regular_season(raw_games)
-    # 2100 means still active. Matching on games drops the All-Star teams.
+    # 2100 means still active
     teams = histories[histories.teamId.isin(g.hometeamId) & (histories.seasonActiveTill == 2100)]
     teams = pd.DataFrame(
         {
             "team_id": teams.teamId,
             "name": teams.teamCity + " " + teams.teamName,
-            # The source says SAN for the Spurs. Everyone else says SAS.
+            # the source says SAN for the Spurs
             "abbreviation": teams.teamAbbrev.str.strip().replace("SAN", "SAS"),
         }
     )
@@ -73,11 +70,11 @@ def trim(histories, raw_games, raw_box):
 
     b = regular_season(raw_box)
     b = b[b.teamId.isin(teams.team_id)]  # postponed games leave an extra row with team 0
-    box = b.rename(columns={"teamId": "team_id", **BOX_COLUMNS})
+    box = b.rename(columns = {"teamId": "team_id", **BOX_COLUMNS})
     box["is_home"] = box.home == 1
     box = box[["game_id", "team_id", "is_home", *BOX_COLUMNS.values()]]
 
-    # Source error: listed as 90-90, but Memphis won 91-90 by its quarters and shooting line.
+    # source error, since Memphis won 91-90
     games.loc[games.game_id == "0021000028", "away_pts"] = 91
     box.loc[(box.game_id == "0021000028") & ~box.is_home, "pts"] = 91
 
@@ -90,31 +87,31 @@ def check(teams, games, box):
     assert len(teams) == 30 and teams.abbreviation.is_unique
     assert games.game_id.is_unique and (games.home_pts != games.away_pts).all()
     assert set(games.home_team_id) | set(games.away_team_id) <= set(teams.team_id)
-    # Every game has one home row and one away row whose points match the final score.
+    # one home row and one away row per game
     assert len(box) == 2 * len(games)
     for side, is_home in (("home", True), ("away", False)):
         merged = games.merge(
             box[box.is_home == is_home],
-            left_on=["game_id", f"{side}_team_id"],
-            right_on=["game_id", "team_id"],
-            validate="one_to_one",
+            left_on = ["game_id", f"{side}_team_id"],
+            right_on = ["game_id", "team_id"],
+            validate = "one_to_one",
         )
         assert len(merged) == len(games) and (merged.pts == merged[f"{side}_pts"]).all()
 
 
 def upload():
-    api = HfApi(token=os.environ["HF_TOKEN"])
+    api = HfApi(token = os.environ["HF_TOKEN"])
     repo = f"{api.whoami()['name']}/nba-ai-and-prediction-project"
-    api.create_repo(repo, repo_type="dataset", private=True, exist_ok=True)
-    # exist_ok skips the private flag when the repo is already there.
+    api.create_repo(repo, repo_type = "dataset", private = True, exist_ok = True)
+    # exist_ok skips the private flag on an existing repo
     if not api.dataset_info(repo).private:
         raise SystemExit(f"{repo} is public, not uploading")
     api.upload_folder(
-        folder_path=OUT,
-        repo_id=repo,
-        repo_type="dataset",
-        allow_patterns="*.parquet",
-        commit_message="upload data using huggingface_hub",
+        folder_path = OUT,
+        repo_id = repo,
+        repo_type = "dataset",
+        allow_patterns = "*.parquet",
+        commit_message = "upload data using huggingface_hub",
     )
     print("uploaded to", repo)
 
@@ -123,9 +120,9 @@ if __name__ == "__main__":
     load_dotenv()
     tables = trim(read("TeamHistories.csv"), read("Games.csv"), read("TeamStatistics.csv"))
     check(*tables)
-    OUT.mkdir(exist_ok=True)
-    for name, table in zip(("teams", "games", "team_box"), tables, strict=True):
-        table.to_parquet(OUT / f"{name}.parquet", index=False)
+    OUT.mkdir(exist_ok = True)
+    for name, table in zip(("teams", "games", "team_box"), tables, strict = True):
+        table.to_parquet(OUT / f"{name}.parquet", index = False)
         print(f"{name}: {len(table)} rows")
     games = tables[1]
     print(games.groupby("season").size().to_string())

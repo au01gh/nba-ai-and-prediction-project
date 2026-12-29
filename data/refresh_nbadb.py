@@ -1,8 +1,6 @@
-"""Add the current season's newest games to games and team_box.
+"""add the current season's newest games from Kaggle
 
-Reads the Eoin Moore dataset straight from Kaggle, which updates every night. Needs
-NBA_WRITE_DATABASE_URL. Safe to rerun: existing rows are updated.
-Run with: python data/refresh_nbadb.py
+run from the repo root with: python data/refresh_nbadb.py
 """
 
 import os

@@ -1,10 +1,9 @@
-"""get_rankings, get_clutch_stats and get_late_game_record: the whole league in order, and one
-team's close finishes."""
+"""league rankings, clutch stats, and late-game records"""
 
 from db import query
 from tools.stats import find_team, season_label
 
-# For each stat: how to work it out, how many decimals, and whether lower is better.
+# formula, decimals, and whether lower is better
 STATS = {
     "win_pct": (lambda t: t["wins"] / t["games"], 3, False),
     "net_rating": (lambda t: 100 * (t["pts"] - t["opp_pts"]) / t["poss"], 1, False),
@@ -26,7 +25,7 @@ RANKINGS_TOOL = {
         "name": "get_rankings",
         "description": (
             "All 30 teams ranked best to worst by one stat in one season. Ratings are points per "
-            "100 possessions: use them for best or worst offense, defense or team. "
+            "100 possessions: use them for best or worst offense, defense, or team. "
             "Pace is possessions per game, overtime included."
         ),
         "parameters": {
@@ -36,12 +35,12 @@ RANKINGS_TOOL = {
         },
     },
 }
-CLUTCH_TOOL = {
+CLUTCH_STATS_TOOL = {
     "type": "function",
     "function": {
         "name": "get_clutch_stats",
         "description": (
-            "A team's record, field goal percentage and turnovers in clutch time in one season: "
+            "A team's record, field goal percentage, and turnovers in clutch time in one season: "
             "the last 5 minutes of the 4th quarter or overtime with the score within 5."
         ),
         "parameters": {
@@ -51,7 +50,7 @@ CLUTCH_TOOL = {
         },
     },
 }
-LATE_TOOL = {
+LATE_GAME_RECORD_TOOL = {
     "type": "function",
     "function": {
         "name": "get_late_game_record",
@@ -82,13 +81,13 @@ LATE_TOOL = {
 
 
 def possessions(t, me, other):
-    """Basketball-reference's estimate from the box score."""
+    """basketball-reference's estimate from the box score"""
     rebound_rate = t[me + "oreb"] / (t[me + "oreb"] + t[other + "dreb"])
     missed = t[me + "fga"] - t[me + "fgm"]
     return t[me + "fga"] + 0.4 * t[me + "fta"] - 1.07 * rebound_rate * missed + t[me + "tov"]
 
 
-def get_rankings(stat, season=None):
+def get_rankings(stat, season = None):
     if stat not in STATS:
         raise ValueError(f"stat must be one of: {', '.join(STATS)}.")
     teams = query(
@@ -117,7 +116,7 @@ def get_rankings(stat, season=None):
         t["poss"] = (possessions(t, "", "opp_") + possessions(t, "opp_", "")) / 2
         t["value"] = round(value(t), decimals)
     values = [t["value"] for t in teams]
-    # Teams with the same value share a rank.
+    # ties share a rank
     ahead = (lambda a, b: a < b) if lower_is_better else (lambda a, b: a > b)
     for t in teams:
         t["rank"] = 1 + sum(ahead(v, t["value"]) for v in values)
@@ -127,12 +126,12 @@ def get_rankings(stat, season=None):
         "last_game": max(t["last_game"] for t in teams).isoformat(),
         "teams": [
             {"rank": t["rank"], "team": t["name"], "value": t["value"]}
-            for t in sorted(teams, key=lambda t: (t["rank"], t["name"]))
+            for t in sorted(teams, key = lambda t: (t["rank"], t["name"]))
         ],
     }
 
 
-def get_clutch_stats(team, season=None):
+def get_clutch_stats(team, season = None):
     t, season = find_team(team), season_label(season)
     rows = query(
         """
@@ -154,17 +153,17 @@ def get_clutch_stats(team, season=None):
         "win_pct": round(r["wins"] / r["games"], 3),
         "clutch_fg_pct": round(r["fg_pct"], 3),
         "clutch_turnovers": r["turnovers"],
-        "counted_through": r["through_date"].isoformat(),
+        "games_counted_through": r["through_date"].isoformat(),
     }
 
 
-def get_late_game_record(team, situation, points, seconds_left, venue="all", season=None):
+def get_late_game_record(team, situation, points, seconds_left, venue = "all", season = None):
     if situation not in ("trailing", "leading"):
         raise ValueError("situation must be trailing or leading.")
     if not 1 <= int(points) <= 30 or not 1 <= int(seconds_left) <= 300:
         raise ValueError("points must be 1 to 30 and seconds_left 1 to 300.")
     if venue not in ("home", "away", "all"):
-        raise ValueError("venue must be home, away or all.")
+        raise ValueError("venue must be home, away, or all.")
     t, season = find_team(team), season_label(season)
     games = query(
         """
@@ -185,7 +184,7 @@ def get_late_game_record(team, situation, points, seconds_left, venue="all", sea
           = case when g.home_team_id = %(team)s then g.away_team_id else g.home_team_id end
         where g.game_id in (
           select s.game_id from scores s join games x using (game_id)
-          where s.ends < %(secs)s
+          where s.ends < %(seconds_left)s
             and %(sign)s * case when x.home_team_id = %(team)s then s.home_score - s.away_score
                                 else s.away_score - s.home_score end >= %(points)s
         )
@@ -195,7 +194,7 @@ def get_late_game_record(team, situation, points, seconds_left, venue="all", sea
         {
             "team": t["team_id"],
             "season": season,
-            "secs": int(seconds_left),
+            "seconds_left": int(seconds_left),
             "points": int(points),
             "sign": -1 if situation == "trailing" else 1,
             "venue": venue,
@@ -211,7 +210,7 @@ def get_late_game_record(team, situation, points, seconds_left, venue="all", sea
         "wins": wins,
         "losses": len(games) - wins,
         "win_pct": round(wins / len(games), 3) if games else None,
-        # The newest games, so a long list stays short.
+        # newest games only
         "game_list": [
             {
                 "date": g["game_date"].isoformat(),

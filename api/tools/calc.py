@@ -1,4 +1,4 @@
-"""get_calculation: plain arithmetic done in code, so the model never does math itself."""
+"""plain arithmetic, so the model never does math itself"""
 
 import ast
 import operator
@@ -11,7 +11,7 @@ OPERATORS = {
     ast.USub: operator.neg,
 }
 
-CALC_TOOL = {
+CALCULATION_TOOL = {
     "type": "function",
     "function": {
         "name": "get_calculation",
@@ -36,14 +36,14 @@ def evaluate(node):
         return OPERATORS[type(node.op)](evaluate(node.left), evaluate(node.right))
     if isinstance(node, ast.UnaryOp) and type(node.op) in OPERATORS:
         return OPERATORS[type(node.op)](evaluate(node.operand))
-    raise ValueError("Only numbers, + - * / and parentheses are allowed.")
+    raise ValueError("Only numbers, + - * /, and parentheses are allowed.")
 
 
 def get_calculation(expression):
     if len(expression) > 200:
         raise ValueError("Expression is too long.")
     try:
-        result = evaluate(ast.parse(expression, mode="eval").body)
+        result = evaluate(ast.parse(expression, mode = "eval").body)
     except (SyntaxError, ZeroDivisionError) as e:
         raise ValueError(f"Cannot calculate {expression!r}: {e}") from None
     return {"expression": expression, "result": round(result, 4)}

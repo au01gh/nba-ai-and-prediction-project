@@ -1,8 +1,6 @@
-"""Load teams, games and team_box from the private Hugging Face dataset into Postgres.
+"""load teams, games, and team_box from Hugging Face into Postgres
 
-Safe to rerun: existing rows are updated. Needs HF_TOKEN and NBA_WRITE_DATABASE_URL, and the
-tables from infra/migrations/001_core.sql.
-Run with: python data/load_nbadb.py
+run from the repo root with: python data/load_nbadb.py
 """
 
 import os
@@ -21,22 +19,22 @@ def upsert(cur, table, keys, df):
     names = {"table": sql.Identifier(table), "temp": sql.Identifier(f"new_{table}")}
     cols = sql.SQL(", ").join(map(sql.Identifier, df.columns))
     updates = sql.SQL(", ").join(
-        sql.SQL("{c} = excluded.{c}").format(c=sql.Identifier(c))
+        sql.SQL("{c} = excluded.{c}").format(c = sql.Identifier(c))
         for c in df.columns
         if c not in keys
     )
     cur.execute(sql.SQL("create temp table {temp} (like {table}) on commit drop").format(**names))
-    with cur.copy(sql.SQL("copy {temp} ({cols}) from stdin").format(cols=cols, **names)) as copy:
-        for row in df.itertuples(index=False):
+    with cur.copy(sql.SQL("copy {temp} ({cols}) from stdin").format(cols = cols, **names)) as copy:
+        for row in df.itertuples(index = False):
             copy.write_row(row)
     cur.execute(
         sql.SQL(
             "insert into {table} ({cols}) select {cols} from {temp} "
             "on conflict ({keys}) do update set {updates}"
         ).format(
-            cols=cols,
-            keys=sql.SQL(", ").join(map(sql.Identifier, keys)),
-            updates=updates,
+            cols = cols,
+            keys = sql.SQL(", ").join(map(sql.Identifier, keys)),
+            updates = updates,
             **names,
         )
     )
@@ -45,11 +43,11 @@ def upsert(cur, table, keys, df):
 
 if __name__ == "__main__":
     load_dotenv()
-    # One transaction, so a failure leaves the old data in place.
+    # one transaction, so a failure keeps the old data
     with psycopg.connect(os.environ["NBA_WRITE_DATABASE_URL"]) as conn, conn.cursor() as cur:
         for table, keys in TABLES.items():
             path = hf_hub_download(
-                REPO, f"{table}.parquet", repo_type="dataset", token=os.environ["HF_TOKEN"]
+                REPO, f"{table}.parquet", repo_type = "dataset", token = os.environ["HF_TOKEN"]
             )
             upsert(cur, table, keys, pd.read_parquet(path))
         cur.execute("select season, count(*) from games group by season order by season")

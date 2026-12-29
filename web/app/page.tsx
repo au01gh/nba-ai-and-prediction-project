@@ -5,16 +5,21 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { accessToken } from "./auth";
 import "./chat.css";
-import { DAILY_LIMIT, readUsed, useUsed, writeUsed } from "./quota";
+import {
+  QUESTIONS_PER_USER,
+  readQuestionsUsed,
+  useQuestionsUsed,
+  writeQuestionsUsed,
+} from "./quota";
 
 type Message = {
   role: "user" | "assistant";
   content: string;
   status?: "error" | "stopped";
-  problem?: string; // why the API refused, in words for the visitor
+  problem?: string; // shown to the visitor
 };
 
-const MAX_CHARS = 20_000; // the API rejects longer messages
+const MAX_CHARS = 20_000; // same as MAX_CHARS in api/main.py
 
 const SUGGESTIONS = [
   "What is the Warriors' win percentage this season?",
@@ -25,7 +30,10 @@ const SUGGESTIONS = [
 const ICONS = {
   send: "M12 19V5M5 12l7-7 7 7",
   stop: "M8 5h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z",
-  copy: "M11.5 9h6a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1-2.5 2.5h-6A2.5 2.5 0 0 1 9 17.5v-6A2.5 2.5 0 0 1 11.5 9zM5 15V6.5A1.5 1.5 0 0 1 6.5 5H15",
+  copy:
+    "M11.5 9h6a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1-2.5 2.5h-6" +
+    "A2.5 2.5 0 0 1 9 17.5v-6A2.5 2.5 0 0 1 11.5 9z" +
+    "M5 15V6.5A1.5 1.5 0 0 1 6.5 5H15",
   redo: "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6",
   check: "M5 12.5l4.5 4.5L19 7.5",
   plus: "M12 5v14M5 12h14",
@@ -63,26 +71,47 @@ export default function Home() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [server, setServer] = useState<"waking" | "online" | "offline">("waking");
-  const used = useUsed();
+  const questionsUsed = useQuestionsUsed();
   const request = useRef<AbortController | null>(null);
+  const page = useRef<HTMLElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const follow = useRef(true);
 
-  const left = Math.max(0, DAILY_LIMIT - used);
-  const locked = left === 0 && !busy;
+  const questionsLeft = Math.max(0, QUESTIONS_PER_USER - questionsUsed);
+  const locked = questionsLeft === 0 && !busy;
+  const empty = messages.length === 0;
 
-  // Wake the API while the visitor reads and types, so the first answer skips the start-up wait.
+  // wake the API early
   useEffect(() => {
     fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/health`)
       .then((res) => setServer(res.ok ? "online" : "offline"))
       .catch(() => setServer("offline"));
-    accessToken().catch(console.error); // sign in early too; a question retries if this fails
+    accessToken().catch(console.error); // sign in early
   }, []);
 
   useEffect(() => {
     if (follow.current) log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [messages, busy]);
+
+  // keep the page above the keyboard, since iPhones do not shrink it
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!view) return;
+    const fit = () => {
+      if (!page.current || view.scale > 1.01) return; // pinch zoom
+      page.current.style.height = `${view.height}px`;
+      page.current.style.top = `${view.offsetTop}px`;
+      if (follow.current && !empty) log.current?.scrollTo({ top: log.current.scrollHeight });
+    };
+    fit();
+    view.addEventListener("resize", fit);
+    view.addEventListener("scroll", fit);
+    return () => {
+      view.removeEventListener("resize", fit);
+      view.removeEventListener("scroll", fit);
+    };
+  }, [empty]);
 
   useEffect(() => {
     if (!box.current) return;
@@ -94,7 +123,7 @@ export default function Home() {
     const controller = new AbortController();
     request.current = controller;
     follow.current = true;
-    if (countIt) writeUsed(readUsed() + 1);
+    if (countIt) writeQuestionsUsed(readQuestionsUsed() + 1);
     setBusy(true);
     let reply = "";
     let status: Message["status"];
@@ -113,15 +142,16 @@ export default function Home() {
         body: JSON.stringify({
           messages: history
             .filter((m) => m.content)
-            .slice(-6) // every message counts against the model's limit per minute
+            .slice(-6) // saves tokens
             .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_CHARS) })),
         }),
         signal: controller.signal,
       });
-      const left = res.headers.get("X-Questions-Left"); // the API's count is the real one
-      if (left !== null) writeUsed(DAILY_LIMIT - Number(left));
+      const questionsLeft = res.headers.get("X-Questions-Left"); // the real count
+      if (questionsLeft !== null) writeQuestionsUsed(QUESTIONS_PER_USER - Number(questionsLeft));
       if (res.status === 429 || res.status === 401) problem = (await res.json()).detail;
-      if (res.status === 404 || res.status >= 502) throw new TypeError("API is offline"); // a stopped Modal app
+      // a stopped Modal app
+      if (res.status === 404 || res.status >= 502) throw new TypeError("API is offline");
       if (!res.ok || !res.body) throw new Error(`API returned ${res.status}`);
       setServer("online");
       const reader = res.body.getReader();
@@ -137,13 +167,13 @@ export default function Home() {
       status = controller.signal.aborted ? "stopped" : "error";
       if (status === "error") {
         console.error(e);
-        // fetch throws TypeError when it cannot reach the API at all
+        // fetch throws TypeError when the API is unreachable
         if (e instanceof TypeError && !reply && !problem) {
           problem = "The assistant is offline right now. Try again later.";
           setServer("offline");
         }
-        // A question that failed before any answer is free.
-        if (countIt && !reply) writeUsed(readUsed() - 1);
+        // a failed question is free
+        if (countIt && !reply) writeQuestionsUsed(readQuestionsUsed() - 1);
       }
     }
     if (request.current !== controller) return; // "New chat" was pressed
@@ -154,14 +184,14 @@ export default function Home() {
 
   function send(text: string) {
     const content = text.trim();
-    if (!content || busy || readUsed() >= DAILY_LIMIT) return;
+    if (!content || busy || readQuestionsUsed() >= QUESTIONS_PER_USER) return;
     setInput("");
     run([...messages, { role: "user", content }], true);
   }
 
   function retry() {
     if (busy || locked) return;
-    // A failed question was not counted, so count it now.
+    // only count it if the first try was free
     run(messages.slice(0, -1), !messages.at(-1)?.content);
   }
 
@@ -176,7 +206,11 @@ export default function Home() {
 
   return (
     <main
-      className={`cb ${locked ? "cb-locked" : ""} ${left === 1 ? "cb-low" : ""} ${server === "offline" ? "cb-down" : ""}`}
+      ref={page}
+      className={
+        `cb ${locked ? "cb-locked" : ""} ${questionsLeft === 1 ? "cb-low" : ""} ` +
+        `${server === "offline" ? "cb-down" : ""}`
+      }
     >
       <header className="cb-head">
         <div className="cb-avatar">
@@ -193,15 +227,18 @@ export default function Home() {
           </span>
         </div>
         <div
-          className={`cb-quota ${left === 1 ? "low" : ""} ${left === 0 ? "out" : ""}`}
+          className={
+            `cb-quota ${questionsLeft === 1 ? "low" : ""} ` +
+            `${questionsLeft === 0 ? "out" : ""}`
+          }
           title="Questions left today"
         >
           <span className="pips">
-            {Array.from({ length: DAILY_LIMIT }, (_, i) => (
-              <i key={i} className={i < left ? "on" : ""} />
+            {Array.from({ length: QUESTIONS_PER_USER }, (_, i) => (
+              <i key={i} className={i < questionsLeft ? "on" : ""} />
             ))}
           </span>
-          {left} left
+          {questionsLeft} left
         </div>
         <button
           type="button"
@@ -225,14 +262,15 @@ export default function Home() {
           follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
         }}
       >
-        {messages.length === 0 && (
+        {empty && (
           <div className="cb-hero">
             <div className="cb-avatar" />
             <h2>Got any NBA questions?</h2>
             <p>
               {locked
                 ? "Daily limit reached. Back online tomorrow."
-                : "Team questions only: matchups, stats, predictions and news. Player questions are not covered."}
+                : "Team questions only: matchups, stats, predictions, and news. " +
+                  "Player questions are not covered."}
             </p>
             <div className="cb-chips">
               {SUGGESTIONS.map((s) => (
@@ -269,12 +307,12 @@ export default function Home() {
                   <span className="sr-only">Courtside: </span>
                   {m.content ? (
                     <div className="cb-prose">
-                      {/* No images: a reply could use one to send data to another site. */}
+                      {/* no images: a reply could use one to send data to another site */}
                       <Markdown
                         remarkPlugins={[remarkGfm]}
                         disallowedElements={["img"]}
                         components={{
-                          // A new tab, because leaving the page clears the chat.
+                          // a new tab, so the chat is kept
                           a: ({ href, children }) => (
                             <a href={href} target="_blank" rel="noopener noreferrer">
                               {children}
@@ -320,7 +358,7 @@ export default function Home() {
           })}
           {locked && messages.length > 0 && (
             <div className="cb-note">
-              You used all {DAILY_LIMIT} questions today. Back online tomorrow.
+              You used all {QUESTIONS_PER_USER} questions today. Back online tomorrow.
             </div>
           )}
         </div>
@@ -376,7 +414,7 @@ export default function Home() {
         <div className="cb-hint">
           {locked
             ? "Daily limit reached. Resets at midnight."
-            : left === 1
+            : questionsLeft === 1
               ? "Last question for today"
               : "Enter to send / Shift + Enter for a new line"}
         </div>

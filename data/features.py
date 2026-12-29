@@ -1,16 +1,11 @@
-"""The prediction model's inputs: one row per game, from games played before it.
+"""the win model's inputs, one row per game
 
-Training and the API both call build_features, so the math is written only once. It uses no
-extra libraries, which keeps the API small.
-Run with: python data/features.py (needs NBA_WRITE_DATABASE_URL). It splits the rows by season into
-data/out/features. Add --upload to push them to the private Hugging Face dataset (needs HF_TOKEN).
+run from the repo root with: python data/features.py
 """
 
 from collections import defaultdict
 
-# Seasons before VALID are for training. Split by time, so the model never learns from the future.
-VALID, TEST = "2025-26", "2026-27"
-MIN_GAMES = 5  # averages over fewer games are too thin to learn from
+MIN_GAMES = 5  # fewer games are too thin to learn from
 FEATURES = [
     f"{side}_{stat}"
     for side in ("home", "away")
@@ -19,7 +14,7 @@ FEATURES = [
 
 
 def team_features(past, game_date):
-    """One team's numbers from its (date, points, points allowed) this season, oldest first."""
+    """one team's numbers from its (date, points, points allowed) this season, oldest first"""
     last10 = past[-10:]
     return {
         "win_pct": sum(pts > allowed for _, pts, allowed in past) / len(past),
@@ -31,14 +26,10 @@ def team_features(past, game_date):
 
 
 def build_features(games):
-    """Rows for games where both teams have played at least MIN_GAMES that season.
-
-    games are dicts with the columns of the games table. For a game that has not been played,
-    leave the points as None: it gets a row with home_win None.
-    """
+    """rows for games where both teams have played at least MIN_GAMES that season"""
     past = defaultdict(list)
     rows = []
-    for g in sorted(games, key=lambda g: (g["game_date"], g["game_id"])):
+    for g in sorted(games, key = lambda g: (g["game_date"], g["game_id"])):
         home = past[g["season"], g["home_team_id"]]
         away = past[g["season"], g["away_team_id"]]
         played = g["home_pts"] is not None
@@ -51,7 +42,7 @@ def build_features(games):
                     row[f"{side}_{stat}"] = value
             row["home_win"] = int(g["home_pts"] > g["away_pts"]) if played else None
             rows.append(row)
-        # Only now, after its own row is built, does this game count for later ones.
+        # added last, so a game never feeds its own inputs
         if played:
             home.append((g["game_date"], g["home_pts"], g["away_pts"]))
             away.append((g["game_date"], g["away_pts"], g["home_pts"]))
@@ -70,18 +61,20 @@ if __name__ == "__main__":
     from trim_raw import OUT, upload
 
     load_dotenv()
-    with psycopg.connect(os.environ["NBA_WRITE_DATABASE_URL"], row_factory=dict_row) as conn:
+    with psycopg.connect(os.environ["NBA_WRITE_DATABASE_URL"], row_factory = dict_row) as conn:
         games = conn.execute("select * from games").fetchall()
     df = pd.DataFrame(build_features(games))
     assert not df.isna().any().any()
+    # split by time, so the model never learns from the future
+    *_, validation, test = sorted(set(df.season))
     folder = OUT / "features"
-    folder.mkdir(parents=True, exist_ok=True)
+    folder.mkdir(parents = True, exist_ok = True)
     for name, rows in (
-        ("train", df[df.season < VALID]),
-        ("validation", df[df.season == VALID]),
-        ("test", df[df.season == TEST]),
+        ("train", df[df.season < validation]),
+        ("validation", df[df.season == validation]),
+        ("test", df[df.season == test]),
     ):
-        rows.to_parquet(folder / f"{name}.parquet", index=False)
+        rows.to_parquet(folder / f"{name}.parquet", index = False)
         print(
             f"{name}: {len(rows)} rows, {rows.season.min()} to {rows.season.max()}, "
             f"home teams won {rows.home_win.mean():.1%}"

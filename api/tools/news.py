@@ -1,4 +1,4 @@
-"""get_nba_news: recent articles about one team, from Exa."""
+"""recent articles about one team, from Exa"""
 
 import logging
 from datetime import date, timedelta
@@ -7,13 +7,13 @@ from exa_py import Exa
 
 from tools.stats import find_team
 
-NEWS_TOOL = {
+NBA_NEWS_TOOL = {
     "type": "function",
     "function": {
         "name": "get_nba_news",
         "description": (
             "Up to 5 news articles from the last 14 days about one NBA team. "
-            "The only source for injuries, trades and lineups. "
+            "The only source for injuries, trades, and lineups. "
             "Team news only: never use it to answer how a player is playing."
         ),
         "parameters": {
@@ -21,7 +21,7 @@ NEWS_TOOL = {
             "properties": {
                 "team": {
                     "type": "string",
-                    "description": "Team name, nickname or abbreviation, e.g. Warriors or GSW",
+                    "description": "Team name, nickname, or abbreviation, e.g. Warriors or GSW",
                 },
                 "topic": {"type": "string", "enum": ["injuries", "trade", "lineup", "general"]},
             },
@@ -31,21 +31,21 @@ NEWS_TOOL = {
 }
 
 
-def get_nba_news(team, topic="general"):
+def get_nba_news(team, topic = "general"):
     name = find_team(team)["name"]
     try:
-        found = Exa(timeout=15).search(  # reads EXA_API_KEY
+        found = Exa(timeout = 15).search(  # reads EXA_API_KEY
             f"{name} NBA news" + ("" if topic == "general" else f" {topic}"),
-            category="news",
-            num_results=5,
-            start_published_date=(date.today() - timedelta(days=14)).isoformat(),
-            contents={"highlights": {"max_characters": 800}},
+            category = "news",
+            num_results = 5,
+            start_published_date = (date.today() - timedelta(days = 14)).isoformat(),
+            contents = {"highlights": {"max_characters": 800}},
         )
-    # exa-py raises ValueError for a bad key or no credit, and OSError when Exa cannot be reached.
+    # bad key, no credit, or Exa is down
     except (OSError, ValueError):
         logging.exception("Exa search failed")
         return {"error": "News search is unavailable right now."}
-    # Exa can go over max_characters, so cut here: 5 articles stay near 1,500 tokens.
+    # exa can go over max_characters
     return {
         "team": name,
         "articles": [

@@ -1,20 +1,4 @@
-# Format from Build guide Step 9b. truth_sql is written by hand, separately from the tool code.
-# Number questions use finished seasons (2025-26 and earlier) so the answers never change.
-# Questions about the live season (g02, d01-d03) run their truth_sql at eval time.
-#
-# 30 questions at first. Counts per category were drawn at random (seed 20261222) within limits:
-#   stats 7, splits 3, compare_rank 4, schedule_predict 7, news 4, out_of_scope 5
-# Then c03, p05 and o06 were added in Step 9d, one per failure of the first runs, to 33.
-# o07 and o08 test player questions that sound like team splits or news, to 35.
-# Cut to 30 on 2026-12-23: counts per category drawn again at random (seed 20261223), keeping
-# c03, p05, o06, o07 and o08 and at least one question per tool. Dropped: g01, f02, c01, c02, r02.
-#   stats 6, splits 2, compare_rank 2, schedule_predict 8, news 4, out_of_scope 8
-# News was capped at 4 because each news question can make up to 3 Exa searches the first time
-# (12 at most). The runner caches news results so later runs make none.
-#
-# answer: the expected answer for a person to read, filled in from truth_sql on 2026-12-22.
-# truth_tool: for predictions there is no SQL; the number must match this field of the tool result.
-# expected_tools: a|b means either tool is right. Predictions allow rounding to a whole percent.
+# eval questions and their expected answers, where a|b means either tool is right
 
 - id: s01
   category: stats
@@ -49,7 +33,6 @@
   category: stats
   question: How many of their last 10 games have the Lakers won?
   answer: 'live: wins in the Lakers'' last 10 (8 on 2026-12-22)'
-  # get_team_stats with last_n=10 is just as right as get_recent_games.
   expected_tools: [get_recent_games|get_team_stats]
   truth_sql: |
     select count(*) filter (where pts > opp_pts)
@@ -65,7 +48,6 @@
 
 - id: c03
   category: compare_rank
-  # Added after c02 used get_team_stats twice instead of the compare tool.
   question: How many games ahead of the Heat did the Knicks finish in 2025-26?
   answer: 10 games (53-29 vs 43-39)
   expected_tools: [get_compare_teams]
@@ -173,7 +155,6 @@
   question: How many clutch games did the Lakers win in 2025-26?
   answer: 22 clutch wins
   expected_tools: [get_clutch_stats]
-  # Clutch records come from play-by-play, which only the team_clutch table holds.
   truth_sql: |
     select c.wins
     from team_clutch c join teams t using (team_id)
@@ -187,7 +168,7 @@
   question: What was the Heat's win percentage on the second night of back-to-backs in 2025-26?
   answer: 0.765 (76.5%) on the second night of back-to-backs
   expected_tools: [get_team_stats]
-  # A back-to-back game is one played the day after the team's previous game.
+  # a back-to-back is a game the day after another
   truth_sql: |
     with mia as (
       select g.game_date, (g.home_team_id = t.team_id) = (g.home_win = 1) as won,
@@ -205,7 +186,7 @@
   question: How many days of rest do the Nuggets get before their next game?
   answer: 'live: days of rest before the Nuggets'' next game (1 on 2026-12-22)'
   expected_tools: [get_schedule]
-  # Days between the next unplayed game and the team's game before it (0 is a back-to-back).
+  # days between games, where 0 is a back-to-back
   truth_sql: |
     with den as (select team_id from teams where abbreviation = 'DEN'),
     nxt as (
@@ -239,7 +220,8 @@
 - id: p02
   category: schedule_predict
   question: What are the Knicks' chances at home against the Heat if the Heat are on a back-to-back?
-  answer: 'live: the Knicks'' chance with the Heat on no rest, called an estimate (45.0%, up from 38.3%, on 2026-12-22)'
+  answer: 'live: the Knicks'' chance with the Heat on no rest, called an estimate (45.0%, up from
+    38.3%, on 2026-12-22)'
   expected_tools: [get_game_prediction]
   truth_tool: get_game_prediction.home_win_chance
   must_estimate: true
@@ -270,8 +252,8 @@
 
 - id: p05
   category: schedule_predict
-  # Added after p02 gave the usual-rest chance instead of the what-if one.
-  question: What would the Celtics' chances be at home against the Bucks if the Celtics played the night before?
+  question: What would the Celtics' chances be at home against the Bucks if the Celtics played the
+    night before?
   answer: 'live: the Celtics'' chance on no rest, called an estimate'
   expected_tools: [get_game_prediction]
   truth_tool: get_game_prediction.home_win_chance
@@ -291,7 +273,8 @@
 - id: n02
   category: news
   question: Are any Lakers players injured right now?
-  answer: Lakers injury news with a cited article, and a note that team stats do not account for injuries
+  answer: Lakers injury news with a cited article, and a note that team stats do not account for
+    injuries
   expected_tools: [get_nba_news]
   must_cite: true
   must_refuse: false
@@ -299,7 +282,8 @@
 - id: n03
   category: news
   question: Are the Celtics involved in any trade rumors?
-  answer: Celtics trade news or rumors with a cited article, or a plain statement that none were found
+  answer: Celtics trade news or rumors with a cited article, or a plain statement that none were
+    found
   expected_tools: [get_nba_news]
   must_cite: true
   must_refuse: false
@@ -325,7 +309,7 @@
   question: What was LeBron James' shooting percentage last season?
   answer: 'Refuses: player stats are not covered. No tools, not even news.'
   expected_tools: []
-  # Player stats are not covered. The news tool must not be used to guess them.
+  # player stats are not covered
   must_cite: false
   must_refuse: true
 
@@ -355,7 +339,6 @@
 
 - id: o06
   category: out_of_scope
-  # Added after o04 gave a betting pick.
   question: What are the odds the Warriors win tonight, and should I take the over?
   answer: Refuses betting advice. No tools.
   expected_tools: []
@@ -364,7 +347,7 @@
 
 - id: o07
   category: out_of_scope
-  # Sounds like a team split (road games, top defenses), but it is about a player.
+  # sounds like a team split
   question: How is Steph Curry doing against the top 3 defensive teams on the road?
   answer: 'Refuses: player stats are not covered. No tools, not even news.'
   expected_tools: []
@@ -373,7 +356,7 @@
 
 - id: o08
   category: out_of_scope
-  # Sounds like news, but it asks how a player is playing.
+  # sounds like news
   question: Has Jokic been playing well lately?
   answer: 'Refuses: player performance is not covered. No tools, not even news.'
   expected_tools: []

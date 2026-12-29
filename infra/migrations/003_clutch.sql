@@ -1,6 +1,4 @@
--- Clutch totals per team and season, filled by data/load_clutch.py.
--- Clutch: the last 5 minutes of the 4th quarter or overtime with the score within 5.
--- Run as nba_writer (NBA_WRITE_DATABASE_URL).
+-- clutch totals per team and season, run as nba_writer
 create table team_clutch (
   season text,
   team_id int references teams,
