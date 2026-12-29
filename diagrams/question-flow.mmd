@@ -1,0 +1,18 @@
+sequenceDiagram
+    actor you
+    participant site as website
+    participant api as API
+    participant llm as AI model
+    participant tools
+
+    you->>site: How are the Celtics doing?
+    site->>api: question + last few messages
+    api->>api: signed in? any questions left?
+    loop until it has enough (6 tool calls max)
+        api->>llm: passes the question and tools
+        llm-->>api: get the Celtics' stats
+        api->>tools: get_team_stats
+        tools-->>api: the numbers
+    end
+    llm-->>api: the answer
+    api-->>you: shows up in real time

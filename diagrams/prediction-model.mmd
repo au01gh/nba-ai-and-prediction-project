@@ -1,0 +1,11 @@
+flowchart TB
+    games[(finished games)] --> features[features.py<br/>10 inputs per game]
+    features --> train[training data<br/>2010-11 to 2023-24]
+    features --> validation[validation data<br/>2024-25]
+    features --> test[testing data<br/>2025-26]
+    train --> grid[try 6 combinations<br/>tree depth and learning rate]
+    validation --> grid
+    grid --> best[the best model]
+    test -->|scored once| best
+    best --> hf[(Hugging Face)]
+    hf -->|fixed version| api[API]

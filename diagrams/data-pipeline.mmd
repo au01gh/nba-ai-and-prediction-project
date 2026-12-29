@@ -1,0 +1,20 @@
+flowchart LR
+    kaggle[(Kaggle)]
+
+    subgraph once [history load]
+        trim[trim_raw.py] --> hf[(Hugging Face)] --> load[load_nbadb.py]
+    end
+
+    subgraph github [GitHub Actions]
+        daily[daily<br/>refresh_nbadb.py<br/>schedule_update.py]
+        clutch[clutch, every Monday<br/>load_clutch.py]
+    end
+
+    db[(Supabase)]
+
+    kaggle --> trim
+    kaggle --> daily
+    kaggle --> clutch
+    load --> db
+    daily --> db
+    clutch --> db

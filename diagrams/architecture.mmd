@@ -1,0 +1,29 @@
+flowchart TB
+    you([you]) --> web
+
+    subgraph vercel [Vercel]
+        web[chatbot frontend<br/>turnstile bot check]
+    end
+
+    subgraph modal [Modal]
+        api[FastAPI<br/>sign-in check and limits]
+        agent[LiteLLM<br/>agent loop]
+        tools[read-only tools]
+        model[XGBoost prediction model]
+        api --> agent --> tools --> model
+    end
+
+    llm[gpt-oss-120b<br/>Groq, with Cloudflare as backup]
+    exa[Exa<br/>news search]
+    supabase[(Supabase)]
+    hf[Hugging Face<br/>model file]
+    actions[GitHub Actions<br/>data jobs]
+
+    web -->|question| api
+    agent <--> llm
+    tools --->|news| exa
+    model --> hf
+    tools -->|stats| supabase
+    api -->|token and count| supabase
+    web -->|sign-in| supabase
+    actions -->|new games| supabase

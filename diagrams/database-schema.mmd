@@ -1,0 +1,75 @@
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#141414", "primaryTextColor": "#ededed", "primaryBorderColor": "#4a4a4a", "lineColor": "#8f8f8f", "mainBkg": "#141414", "nodeBorder": "#4a4a4a", "textColor": "#ededed", "rowOdd": "#1a1c1b", "rowEven": "#1a1c1b", "attributeBackgroundColorOdd": "#1a1c1b", "attributeBackgroundColorEven": "#1a1c1b"}}}%%
+erDiagram
+    direction LR
+
+    team_box }|--|| games : ""
+    late_scores }o--|| games : ""
+    team_box }o--|| teams : ""
+    games }o--|| teams : ""
+    teams ||--o{ schedule : ""
+    teams ||--o{ team_clutch : ""
+
+    team_box {
+        game_id text PK, FK
+        team_id int4 PK, FK
+        is_home bool
+        pts int4
+        fgm int4
+        fga int4
+        fg3m int4
+        fg3a int4
+        ftm int4
+        fta int4
+        oreb int4
+        dreb int4
+        ast int4
+        tov int4
+    }
+
+    late_scores {
+        game_id text PK, FK
+        secs int2 PK
+        home_score int2
+        away_score int2
+    }
+
+    question_log {
+        id int8 PK
+        user_id uuid
+        asked_at timestamptz
+    }
+
+    games {
+        game_id text PK
+        game_date date
+        season text
+        home_team_id int4 FK
+        away_team_id int4 FK
+        home_pts int4
+        away_pts int4
+        home_win int2
+    }
+
+    schedule {
+        game_id text PK
+        game_date date
+        home_team_id int4 FK
+        away_team_id int4 FK
+    }
+
+    team_clutch {
+        season text PK
+        team_id int4 PK, FK
+        games int4
+        wins int4
+        losses int4
+        fg_pct float4
+        turnovers int4
+        through_date date
+    }
+
+    teams {
+        team_id int4 PK
+        name text
+        abbreviation text
+    }

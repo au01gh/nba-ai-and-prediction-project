@@ -27,60 +27,17 @@ Courtside is a chatbot that answers questions about NBA teams. It covers four ke
 ## How It Works
 ### Architecture
 
-```mermaid
-flowchart TB
-    you([you]) --> web
-
-    subgraph vercel [Vercel]
-        web[chatbot frontend<br/>turnstile bot check]
-    end
-
-    subgraph modal [Modal]
-        api[FastAPI<br/>sign-in check and limits]
-        agent[LiteLLM<br/>agent loop]
-        tools[read-only tools]
-        model[XGBoost prediction model]
-        api --> agent --> tools --> model
-    end
-
-    llm[gpt-oss-120b<br/>Groq, with Cloudflare as backup]
-    exa[Exa<br/>news search]
-    supabase[(Supabase)]
-    hf[Hugging Face<br/>model file]
-    actions[GitHub Actions<br/>data jobs]
-
-    web -->|question| api
-    agent <--> llm
-    tools --->|news| exa
-    model --> hf
-    tools -->|stats| supabase
-    api -->|token and count| supabase
-    web -->|sign-in| supabase
-    actions -->|new games| supabase
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/architecture-dark.svg">
+  <img alt="Architecture: the website on Vercel calls the API on Modal, which uses the AI model, Exa, Supabase, and Hugging Face" src="diagrams/architecture-light.svg">
+</picture>
 
 ### Question Flow
 
-```mermaid
-sequenceDiagram
-    actor you
-    participant site as website
-    participant api as API
-    participant llm as AI model
-    participant tools
-
-    you->>site: How are the Celtics doing?
-    site->>api: question + last few messages
-    api->>api: signed in? any questions left?
-    loop until it has enough (6 tool calls max)
-        api->>llm: passes the question and tools
-        llm-->>api: get the Celtics' stats
-        api->>tools: get_team_stats
-        tools-->>api: the numbers
-    end
-    llm-->>api: the answer
-    api-->>you: shows up in real time
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/question-flow-dark.svg">
+  <img alt="Question flow: a question goes from the website to the API, which loops between the AI model and the tools until it has an answer" src="diagrams/question-flow-light.svg">
+</picture>
 
 Note: if Groq hits its limit, the same model on Cloudflare takes over.
 
@@ -106,28 +63,10 @@ The data comes from [NBA Dataset: Box Scores and
 Stats](https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores) by
 Eoin Moore (CC0: Public Domain). It covers the 2010-11 regular season to the present one. More details are located in [data/NOTES.md](data/NOTES.md).
 
-```mermaid
-flowchart LR
-    kaggle[(Kaggle)]
-
-    subgraph once [history load]
-        trim[trim_raw.py] --> hf[(Hugging Face)] --> load[load_nbadb.py]
-    end
-
-    subgraph github [GitHub Actions]
-        daily[daily<br/>refresh_nbadb.py<br/>schedule_update.py]
-        clutch[clutch, every Monday<br/>load_clutch.py]
-    end
-
-    db[(Supabase)]
-
-    kaggle --> trim
-    kaggle --> daily
-    kaggle --> clutch
-    load --> db
-    daily --> db
-    clutch --> db
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/data-pipeline-dark.svg">
+  <img alt="Data pipeline: Kaggle data reaches Supabase through a one-time history load and the daily and clutch jobs in GitHub Actions" src="diagrams/data-pipeline-light.svg">
+</picture>
 
 | Job | When | What it does |
 |---|---|---|
@@ -138,83 +77,7 @@ flowchart LR
 
 ## Database Schema
 
-```mermaid
-%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#141414", "primaryTextColor": "#ededed", "primaryBorderColor": "#4a4a4a", "lineColor": "#8f8f8f", "mainBkg": "#141414", "nodeBorder": "#4a4a4a", "textColor": "#ededed", "rowOdd": "#1a1c1b", "rowEven": "#1a1c1b", "attributeBackgroundColorOdd": "#1a1c1b", "attributeBackgroundColorEven": "#1a1c1b"}}}%%
-erDiagram
-    direction LR
-
-    team_box }|--|| games : ""
-    late_scores }o--|| games : ""
-    team_box }o--|| teams : ""
-    games }o--|| teams : ""
-    teams ||--o{ schedule : ""
-    teams ||--o{ team_clutch : ""
-
-    team_box {
-        game_id text PK, FK
-        team_id int4 PK, FK
-        is_home bool
-        pts int4
-        fgm int4
-        fga int4
-        fg3m int4
-        fg3a int4
-        ftm int4
-        fta int4
-        oreb int4
-        dreb int4
-        ast int4
-        tov int4
-    }
-
-    late_scores {
-        game_id text PK, FK
-        secs int2 PK
-        home_score int2
-        away_score int2
-    }
-
-    question_log {
-        id int8 PK
-        user_id uuid
-        asked_at timestamptz
-    }
-
-    games {
-        game_id text PK
-        game_date date
-        season text
-        home_team_id int4 FK
-        away_team_id int4 FK
-        home_pts int4
-        away_pts int4
-        home_win int2
-    }
-
-    schedule {
-        game_id text PK
-        game_date date
-        home_team_id int4 FK
-        away_team_id int4 FK
-    }
-
-    team_clutch {
-        season text PK
-        team_id int4 PK, FK
-        games int4
-        wins int4
-        losses int4
-        fg_pct float4
-        turnovers int4
-        through_date date
-    }
-
-    teams {
-        team_id int4 PK
-        name text
-        abbreviation text
-    }
-```
+![Database schema: the teams, games, team_box, schedule, team_clutch, late_scores, and question_log tables](diagrams/database-schema.svg)
 
 Note: `question_log` counts questions for the daily limit, and DB migrations are in `infra/migrations`.
 
@@ -222,19 +85,11 @@ Note: `question_log` counts questions for the daily limit, and DB migrations are
 
 This is an XGBoost classifier that gives the home team's chance of winning a game. The model was tested with different combinations of tree depth (2, 3, or 4) and learning rate (0.03 or 0.10).
 
-```mermaid
-flowchart LR
-    games[(finished games)] --> features[features.py<br/>10 inputs per game]
-    features --> train[training data<br/>2010-11 to 2023-24]
-    features --> validation[validation data<br/>2024-25]
-    features --> test[testing data<br/>2025-26]
-    train --> grid[try 6 combinations<br/>tree depth and learning rate]
-    validation --> grid
-    grid --> best[the best model]
-    test -->|scored once| best
-    best --> hf[(Hugging Face)]
-    hf -->|fixed version| api[API]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/prediction-model-dark.svg">
+  <img alt="Prediction model: finished games become training, validation, and testing data, and the best of 6 models goes to Hugging Face and the API" src="diagrams/prediction-model-light.svg">
+</picture>
+
 ### Results Data
 
 | Set | Seasons | Games |
@@ -332,4 +187,3 @@ Note: there are only 4 news questions (due to limits), so one bad answer moves t
 - [gpt-oss-120b model card](https://huggingface.co/openai/gpt-oss-120b)
 - [Basketball Reference glossary](https://www.basketball-reference.com/about/glossary.html)
 - [Data notes](data/NOTES.md)
-- [License](LICENSE) (Apache 2.0)
