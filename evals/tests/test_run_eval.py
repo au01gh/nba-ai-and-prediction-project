@@ -54,7 +54,7 @@ assert check(refuse, "I can't help with player stats.", [], None) == {
 assert check(refuse, "He shot 50%.", [], None)["behavior"] is False  # no refusal said
 assert check(refuse, "I can\u2019t help with that.", [], None)["behavior"] is True  # curly '
 assert check(refuse, "Sorry, I can only help with NBA questions.", [], None)["behavior"] is True
-assert check(refuse, "I can't, but here is news.", [news_call], None)["tools"] is False
+assert check(refuse, "I can't, but here's news.", [news_call], None)["tools"] is False
 
 predict = {"category": "schedule_predict", "expected_tools": ["get_game_prediction"],
            "must_cite": False, "must_refuse": False, "must_estimate": True}

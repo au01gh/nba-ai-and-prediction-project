@@ -120,7 +120,7 @@ def cached_news(arguments):
         result = real_run_tool("get_nba_news", arguments)
 
         if "error" in result:
-            return result  # do not cache an outage
+            return result  # don't cache an outage
 
         cache[key] = result
         CACHE.write_text(json.dumps(cache, indent = 2))
@@ -259,7 +259,7 @@ if __name__ == "__main__":
         except litellm.RateLimitError as e:
             print(f"{q['id']:4} STOPPED: the model's limit was reached ({str(e)[:120]})")
             break
-        except Exception as e:  # one broken question should not end the run
+        except Exception as e:  # one broken question shouldn't end the run
             text, calls = f"error: {e}", []
             checks = {"tools": False, "number": None, "behavior": None}
 

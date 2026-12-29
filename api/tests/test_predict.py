@@ -27,7 +27,7 @@ for g in games:
         _, prob, _ = predict.chance(
             games, [], teams[g["home_team_id"]], teams[g["away_team_id"]], g["game_date"])
     except ValueError:
-        continue  # a team had not played 5 games yet
+        continue  # a team hadn't played 5 games yet
 
     won = g["home_pts"] > g["away_pts"]
     losses.append(-math.log(prob if won else 1 - prob))

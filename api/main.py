@@ -40,7 +40,7 @@ def health():
 # the visitor's user id, checked by supabase
 def signed_in(authorization: Annotated[str | None, Header()] = None) -> str:
     if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(401, "Reload the page to start a new session.")
+        raise HTTPException(401, "Couldn't start the session. Reload the page.")
 
     try:
         response = httpx.get(
@@ -52,7 +52,8 @@ def signed_in(authorization: Annotated[str | None, Header()] = None) -> str:
             timeout = 5)
     except httpx.HTTPError:
         logging.exception("sign-in check failed")
-        raise HTTPException(503, "Sign-in is unavailable. Try again in a minute.") from None
+        raise HTTPException(
+            503, "Sign-in is unavailable right now. Try again in a minute.") from None
 
     if response.status_code != 200:
         raise HTTPException(401, "Your session ended. Reload the page.")
@@ -81,15 +82,16 @@ def chat(body: ChatRequest, user_id: Annotated[str, Depends(signed_in)]):
 
         # daily limit or per-minute limit
         if "per day" in str(e):
-            text = "Courtside is out of questions for today. Come back tomorrow!"
+            text = "Courtside is out of questions for today. Come back tomorrow."
         else:
-            text = "Courtside is busy right now. Try again in a minute!"
+            text = "Courtside is busy right now. Try again in a minute."
 
         raise HTTPException(429, text) from None
     except Exception:  # litellm has no single error type
         give_back(row_id)
         logging.exception("model call failed")
-        raise HTTPException(502, "The model is unavailable. Try again in a minute.") from None
+        raise HTTPException(
+            502, "The model is unavailable right now. Try again in a minute.") from None
 
     return StreamingResponse(
         chain([first], reply),

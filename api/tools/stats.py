@@ -196,7 +196,7 @@ def get_team_stats(
     result = {"team": t["name"], "season": row["season"], "filters": filters, "games": row["games"]}
 
     if not row["games"]:
-        note = "No games match. The season may not have started or the filters are too narrow."
+        note = "No games match. The season may not have started, or the filters may be too narrow."
         return {**result, "note": note}
 
     pts, opp_pts, games = row["pts"], row["opp_pts"], row["games"]
@@ -223,7 +223,7 @@ COMPARE_TEAMS_TOOL = {
             "Compare two NBA teams in one regular season: each team's stats from "
             "get_team_stats plus the gaps between them already worked out "
             "(games ahead, win percentage, points scored, points allowed) "
-            "and every game they played each other that season. "
+            "and every game they played against each other that season. "
             "Use it for every question that compares two teams."
         ),
         "parameters": {

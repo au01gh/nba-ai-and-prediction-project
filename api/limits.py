@@ -22,7 +22,7 @@ def start_question(user_id):
     with pool().connection() as connection:
         connection.execute("set local statement_timeout = '10s'")
 
-        # one check at a time, so two tabs cannot both take the last question
+        # one check at a time, so two tabs can't both take the last question
         connection.execute("select pg_advisory_xact_lock(8252026)")
 
         sql = f"""
@@ -34,12 +34,12 @@ def start_question(user_id):
         used = connection.execute(sql, (user_id,)).fetchone()
 
         if used["user_questions"] >= questions_per_user:
-            text = f"You have used today's {questions_per_user} questions. Come back tomorrow!"
+            text = f"You used all {questions_per_user} questions today. Come back tomorrow."
             raise LimitReached(text, 0)
 
         if used["day_questions"] >= questions_per_day:
             raise LimitReached(
-                "Courtside is out of questions for today. Come back tomorrow!",
+                "Courtside is out of questions for today. Come back tomorrow.",
                 questions_per_user - used["user_questions"])
 
         sql = "insert into question_log (user_id) values (%s) returning id"

@@ -97,7 +97,7 @@ export default function Home() {
     if (follow.current) log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [messages, busy]);
 
-  // keep the page above the keyboard, since iphones do not shrink it
+  // keep the page above the keyboard, since iphones don't shrink it
   useEffect(() => {
     const view = window.visualViewport;
 
@@ -145,7 +145,7 @@ export default function Home() {
 
     try {
       const token = await accessToken().catch((e) => {
-        problem = "Could not start a session. Reload the page.";
+        problem = "Couldn't start the session. Reload the page.";
         throw e;
       });
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/chat`, {
@@ -194,7 +194,7 @@ export default function Home() {
 
         // fetch throws TypeError when the api is unreachable
         if (e instanceof TypeError && !reply && !problem) {
-          problem = "The assistant is offline right now. Try again later.";
+          problem = "Courtside is offline right now. Try again later.";
           setServer("offline");
         }
 
@@ -299,9 +299,9 @@ export default function Home() {
             <h2>Got any NBA questions?</h2>
             <p>
               {locked
-                ? "Daily limit reached. Back online tomorrow."
+                ? "Daily limit reached. Come back tomorrow."
                 : "Team questions only: predictions, matchups, stats, and news. " +
-                  "Questions about players are not currently covered."}
+                  "Questions about players aren't currently covered."}
             </p>
             <div className="cb-chips">
               {SUGGESTIONS.map((s) => (
@@ -391,7 +391,7 @@ export default function Home() {
           })}
           {locked && messages.length > 0 && (
             <div className="cb-note">
-              You used all {QUESTIONS_PER_USER} questions today. Back online tomorrow.
+              You used all {QUESTIONS_PER_USER} questions today. Come back tomorrow.
             </div>
           )}
         </div>
@@ -410,7 +410,7 @@ export default function Home() {
             className="cb-input"
             rows={1}
             aria-label="Message"
-            placeholder={locked ? "Back online tomorrow" : "Ask about a team"}
+            placeholder={locked ? "Come back tomorrow" : "Ask about a team"}
             maxLength={MAX_CHARS}
             disabled={locked}
             value={input}

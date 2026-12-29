@@ -26,7 +26,7 @@ LABELS = {
     "last10_pts_allowed": "points allowed per game in the last 10",
     "rest_days": "days of rest"
 }
-CAVEAT = "An estimate from team results only. It does not know about injuries or lineups."
+CAVEAT = "An estimate from team results only. It doesn't know about injuries or lineups."
 
 TEAM = {"type": "string", "description": "Team name, nickname, or abbreviation"}
 GAME_PREDICTION_TOOL = {
@@ -66,7 +66,7 @@ OUTLOOK_TOOL = {
         "name": "get_outlook",
         "description": (
             "The model's chance of winning each of a team's next n scheduled games, the "
-            "expected number of wins and the chance of winning at least k of them."
+            "expected number of wins, and the chance of winning at least k of them."
         ),
         "parameters": {
             "type": "object",

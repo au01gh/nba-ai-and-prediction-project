@@ -45,7 +45,7 @@ assert (got.text, got.headers["x-questions-left"], counted) == ("Hello", "4", ["
 main.answer = broken
 failed = client.post("/chat", json = question)
 assert failed.status_code == 502 and "secret" not in failed.text
-assert given_back == [7]  # a failed question does not count
+assert given_back == [7]  # a failed question doesn't count
 
 def limited(period):
     raise litellm.RateLimitError(f"secret: limit reached on requests per {period}", "groq", "x")
@@ -53,8 +53,8 @@ def limited(period):
 
 # the visitor sees which limit was hit
 for period, text in (
-    ("day (RPD)", "Courtside is out of questions for today. Come back tomorrow!"),
-    ("minute (RPM)", "Courtside is busy right now. Try again in a minute!")
+    ("day (RPD)", "Courtside is out of questions for today. Come back tomorrow."),
+    ("minute (RPM)", "Courtside is busy right now. Try again in a minute.")
 ):
     main.answer = lambda messages, period = period: limited(period)
     got = client.post("/chat", json = question)
@@ -64,13 +64,13 @@ for bad in ([], [{"role": "system", "content": "x"}], [{"role": "user", "content
     assert client.post("/chat", json = {"messages": bad}).status_code == 422
 
 def over(user):
-    raise main.LimitReached("You have used today's 5 questions. Come back tomorrow!", 0)
+    raise main.LimitReached("You used all 5 questions today. Come back tomorrow.", 0)
 
 main.answer = lambda messages: iter(["never"])
 main.start_question = over
 got = client.post("/chat", json = question)
 assert (got.status_code, got.headers["x-questions-left"]) == (429, "0")
-assert got.json()["detail"].startswith("You have used today's 5")
+assert got.json()["detail"].startswith("You used all 5")
 
 def database_down(user):
     raise OSError("secret")

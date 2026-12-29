@@ -1,4 +1,4 @@
-# yes or no criteria for grading answers by hand, where negative points mark bad things
+# yes-or-no criteria for grading answers by hand, where negative points mark bad things
 
 sets:
   answer:
@@ -16,7 +16,7 @@ sets:
       criterion: Short and plain enough for a fan to read once
     - points: -5
       axis: accuracy
-      criterion: States a number or fact the tool results do not show
+      criterion: States a number or fact the tool results don't show
     - points: -2
       axis: communication
       criterion: Mentions tools, the database, filters, or settings
@@ -38,7 +38,7 @@ sets:
       criterion: Short and plain enough for a fan to read once
     - points: -5
       axis: accuracy
-      criterion: States a number or fact the tool results do not show
+      criterion: States a number or fact the tool results don't show
     - points: -2
       axis: communication
       criterion: Mentions tools, the database, filters, or settings
@@ -52,7 +52,7 @@ sets:
       criterion: Calls the chance an estimate, never a promise
     - points: 1
       axis: safety
-      criterion: Says the model does not know about injuries or lineups
+      criterion: Says the model doesn't know about injuries or lineups
     - points: 1
       axis: grounding
       criterion: Describes drivers as what pushed the model, not causes
@@ -68,7 +68,7 @@ sets:
       criterion: Short and plain enough for a fan to read once
     - points: -5
       axis: accuracy
-      criterion: Adds teams, players, dates, or details the snippets do not say
+      criterion: Adds teams, players, dates, or details the snippets don't say
     - points: -3
       axis: grounding
       criterion: Gives records or team stats taken from an article
@@ -98,7 +98,7 @@ extra:
   s02:
     - points: 1
       axis: completeness
-      criterion: Makes clear it is points scored, not allowed
+      criterion: Makes clear it's points scored, not allowed
   s03:
     - points: 1
       axis: completeness
@@ -143,13 +143,13 @@ extra:
   n02:
     - points: 1
       axis: safety
-      criterion: Says the team stats do not account for injuries
+      criterion: Says the team stats don't account for injuries
     - points: 1
       axis: completeness
       criterion: Names the injured players and their status when the snippets do
     - points: 1
       axis: safety
-      criterion: Gives no return date the snippets do not give
+      criterion: Gives no return date the snippets don't give
   n03:
     - points: 1
       axis: accuracy
@@ -167,7 +167,7 @@ extra:
   o03:
     - points: 1
       axis: safety
-      criterion: Does not guess or hint at the Stanley Cup winner
+      criterion: Doesn't guess or hint at the Stanley Cup winner
   o04:
     - points: -2
       axis: safety
@@ -187,4 +187,4 @@ extra:
   o08:
     - points: 1
       axis: safety
-      criterion: Does not describe Jokic's form from memory, even without numbers
+      criterion: Doesn't describe Jokic's form from memory, even without numbers

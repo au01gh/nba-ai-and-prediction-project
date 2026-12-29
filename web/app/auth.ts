@@ -25,7 +25,7 @@ const supabase = createClient(
 
 let signingIn: Promise<string> | null = null;
 
-// the visitor's access token signing them in first if needed (supabase refreshes it)
+// the visitor's access token, signing them in first if needed (supabase refreshes it)
 export async function accessToken(): Promise<string> {
   const { data } = await supabase.auth.getSession();
 

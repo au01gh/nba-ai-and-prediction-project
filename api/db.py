@@ -10,7 +10,7 @@ def pool():
         os.environ["NBA_READ_DATABASE_URL"],
         min_size = 1,
         max_size = 4,
-        # supabase's pooler cannot keep prepared statements
+        # supabase's pooler can't keep prepared statements
         kwargs = {"row_factory": dict_row, "connect_timeout": 10, "prepare_threshold": None},
         check = ConnectionPool.check_connection,  # replaces closed connections
         open = True)

@@ -47,6 +47,6 @@ def get_calculation(expression):
     try:
         result = evaluate(ast.parse(expression, mode = "eval").body)
     except (SyntaxError, ZeroDivisionError) as e:
-        raise ValueError(f"Cannot calculate {expression!r}: {e}") from None
+        raise ValueError(f"Can't calculate {expression!r}: {e}") from None
 
     return {"expression": expression, "result": round(result, 4)}

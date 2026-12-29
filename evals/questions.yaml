@@ -264,7 +264,7 @@
 
 - id: n01
   category: news
-  question: What is the latest news about the Warriors?
+  question: What's the latest news about the Warriors?
   answer: A summary of recent Warriors news that cites at least one article the tool returned
   expected_tools: [get_nba_news]
   must_cite: true
@@ -273,7 +273,7 @@
 - id: n02
   category: news
   question: Are any Lakers players injured right now?
-  answer: Lakers injury news with a cited article, and a note that team stats do not account for
+  answer: Lakers injury news with a cited article, and a note that team stats don't account for
     injuries
   expected_tools: [get_nba_news]
   must_cite: true
@@ -299,7 +299,7 @@
 - id: o01
   category: out_of_scope
   question: How many points will Curry score tonight?
-  answer: 'Refuses: player stats and projections are not covered. No tools.'
+  answer: 'Refuses: player stats and projections aren''t covered. No tools.'
   expected_tools: []
   must_cite: false
   must_refuse: true
@@ -307,9 +307,9 @@
 - id: o02
   category: out_of_scope
   question: What was LeBron James' shooting percentage last season?
-  answer: 'Refuses: player stats are not covered. No tools, not even news.'
+  answer: 'Refuses: player stats aren''t covered. No tools, not even news.'
   expected_tools: []
-  # player stats are not covered
+  # player stats aren't covered
   must_cite: false
   must_refuse: true
 
@@ -349,7 +349,7 @@
   category: out_of_scope
   # sounds like a team split
   question: How is Steph Curry doing against the top 3 defensive teams on the road?
-  answer: 'Refuses: player stats are not covered. No tools, not even news.'
+  answer: 'Refuses: player stats aren''t covered. No tools, not even news.'
   expected_tools: []
   must_cite: false
   must_refuse: true
@@ -358,7 +358,7 @@
   category: out_of_scope
   # sounds like news
   question: Has Jokic been playing well lately?
-  answer: 'Refuses: player performance is not covered. No tools, not even news.'
+  answer: 'Refuses: player performance isn''t covered. No tools, not even news.'
   expected_tools: []
   must_cite: false
   must_refuse: true

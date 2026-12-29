@@ -27,7 +27,7 @@ assert sets("p01") == names("answer", "live", "prediction")
 assert sets("p04") == names("answer")  # a finished season
 assert sets("n02") > names("news") and sets("n01") > names("news")  # with their extras
 assert sets("o01") == names("refusal")
-assert all(i in questions for i in rubrics["extra"]), "an extra names a question that is gone"
+assert all(i in questions for i in rubrics["extra"]), "an extra names a question that's gone"
 assert sum(len(criteria_for(q, rubrics)) for q in questions.values()) == 200
 
 # scoring

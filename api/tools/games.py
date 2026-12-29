@@ -30,7 +30,7 @@ RECENT_GAMES_TOOL = schema(
 SCHEDULE_TOOL = schema(
     "get_schedule",
     "A team's next n regular season games with date, opponent, days of rest before the game "
-    "(0 is a back-to-back) and the opponent's record.")
+    "(0 is a back-to-back), and the opponent's record.")
 
 def game_count(n):
     n = 5 if n is None else int(n)

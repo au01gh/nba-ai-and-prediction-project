@@ -107,7 +107,7 @@ agent.litellm.completion = lambda **kwargs: (
 reply = "".join(agent.answer([{"role": "user", "content": "hi"}]))
 assert reply == f"Curry is out.{head}1. {a}\n2. {b}", reply
 
-# old sources and markers are not sent back
+# old sources and markers aren't sent back
 sent = []
 agent.litellm.completion = lambda **kwargs: sent.append(kwargs["messages"]) or iter([chunk("ok")])
 past = {"role": "assistant", "content": f"Curry is out [1].{head}1. {a}"}
@@ -120,7 +120,7 @@ def talks_first(**kwargs):
 
     return iter([chunk("Let me check."), chunk(tool_calls = [tool_call(1)])])
 
-# text before a tool call does not run into the answer
+# text before a tool call doesn't run into the answer
 agent.litellm.completion = talks_first
 reply = "".join(agent.answer([{"role": "user", "content": "hi"}]))
 assert reply == "Let me check.\n\nThey won.", reply
@@ -183,6 +183,21 @@ for text, groq_tries in (
     agent.litellm.completion = groq_out
     assert "".join(agent.answer([{"role": "user", "content": "hi"}])) == "ok", text
     assert models == [agent.os.environ["MODEL_NAME"]] * groq_tries + ["cloudflare/backup"], models
+
+# when both models are limited, the first one's error decides the message
+for text in ("Rate limit on requests per day (RPD).", "Rate limit on tokens per minute (TPM)."):
+
+    def both_out(text = text, **kwargs):
+        backup = kwargs["model"] == "cloudflare/backup"
+        raise agent.litellm.RateLimitError("used up your daily free" if backup else text, "x", "x")
+
+    agent.litellm.completion = both_out
+
+    try:
+        "".join(agent.answer([{"role": "user", "content": "hi"}]))
+        raise AssertionError(text)
+    except agent.litellm.RateLimitError as e:
+        assert text in str(e), e
 
 del agent.os.environ["FALLBACK_MODEL_NAME"]
 

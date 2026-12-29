@@ -62,7 +62,7 @@ def fit(train, validation, **settings):
         verbose = False)
     return model
 
-# the current model's scores on test games it was not trained on
+# the current model's scores on test games it wasn't trained on
 def current_model(test):
     revision = re.search(r'REVISION = "(\w+)"', PREDICT.read_text())[1]
 
@@ -108,7 +108,7 @@ if __name__ == "__main__":
 
     if scores(validation.home_win, validation_prob)["log_loss"] >= baseline:
         raise SystemExit(
-            "The model does not beat the better-record rule. Not scoring the test set.")
+            "The model doesn't beat the better-record rule. Not scoring the test set.")
 
     # the test season is used once
     test_prob = model.predict_proba(test[FEATURES])[:, 1]

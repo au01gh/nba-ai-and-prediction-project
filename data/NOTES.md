@@ -11,7 +11,7 @@ Eoin Moore (CC0: Public Domain)
 ## Output
 
 `data/trim_raw.py` downloads the source files, parses them, writes
-parquet to `data/out`, and uploads a copy to the Hugging Face dataset:
+Parquet to `data/out`, and uploads a copy to the Hugging Face dataset:
 `nba-ai-and-prediction-project`
 
 | File | Rows | Columns |
@@ -33,7 +33,7 @@ note: the data is only for the regular season
 
 ## Clutch Refresh
 
-`.github/workflows/clutch.yml` runs it every Monday at 3:49 AM PST (11:48 UTC)
+`.github/workflows/clutch.yml` runs every Monday at 3:48 AM PST (11:48 UTC)
 
 - clutch = the last 5 minutes of the 4Q or OT with the score within 5 points
 - `load_clutch.py` turns the play-by-play into `team_clutch` and `late_scores`
