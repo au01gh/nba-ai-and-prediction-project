@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from tools.calc import CALCULATION_TOOL, get_calculation
 from tools.games import RECENT_GAMES_TOOL, SCHEDULE_TOOL, get_recent_games, get_schedule
 from tools.news import NBA_NEWS_TOOL, get_nba_news
+from tools.postseason import POSTSEASON_TOOL, get_postseason
 from tools.predict import (
     GAME_PREDICTION_TOOL,
     MODEL_INFO_TOOL,
@@ -22,6 +23,12 @@ from tools.rankings import (
     get_rankings
 )
 from tools.stats import COMPARE_TEAMS_TOOL, TEAM_STATS_TOOL, get_compare_teams, get_team_stats
+from tools.title import (
+    SERIES_CHANCES_TOOL,
+    TITLE_CHANCES_TOOL,
+    get_series_chances,
+    get_title_chances
+)
 import json
 import logging
 import os
@@ -47,7 +54,10 @@ TOOLS = {
     "get_nba_news": get_nba_news,
     "get_game_prediction": get_game_prediction,
     "get_outlook": get_outlook,
-    "get_model_info": get_model_info
+    "get_model_info": get_model_info,
+    "get_postseason": get_postseason,
+    "get_title_chances": get_title_chances,
+    "get_series_chances": get_series_chances
 }
 SCHEMAS = [
     TEAM_STATS_TOOL,
@@ -61,11 +71,17 @@ SCHEMAS = [
     NBA_NEWS_TOOL,
     GAME_PREDICTION_TOOL,
     OUTLOOK_TOOL,
-    MODEL_INFO_TOOL
+    MODEL_INFO_TOOL,
+    POSTSEASON_TOOL,
+    TITLE_CHANCES_TOOL,
+    SERIES_CHANCES_TOOL
 ]
 
 PROMPT = """You are Courtside, an NBA assistant for team-level questions.
-Today is {today}. The database holds regular season games from 2010-11 to now. It has no playoffs.
+Today is {today}. The database holds regular season games from 2010-11 to now,
+plus playoff, play-in, and NBA Cup results.
+Use get_postseason only when the question names one of those or the Finals or a title.
+Everything else means the regular season. Never add the two together.
 Use get_team_stats for one team and get_compare_teams whenever two teams are compared.
 For best, worst, or where a team ranks, use get_rankings.
 Every number you state must appear in a tool result in this conversation.
@@ -86,7 +102,11 @@ When you give injury news, say that the team stats don't account for injuries.
 Write for a fan: don't mention tools, their settings, or filters.
 Add no separate sources list.
 For who would win a game, use get_game_prediction. For a team's next games, use get_outlook.
-Call a prediction an estimate, never a promise, and give the chance as a percentage.
+For who will win the Finals or make the playoffs this season, use get_title_chances.
+For who would win a series, use get_series_chances.
+There is no estimate for the NBA Cup, so give this season's result if it has been played.
+Use the word estimate for every prediction, including expected wins, and never promise.
+Give chances as percentages.
 Describe its drivers as what pushed the model, not as causes.
 Say that the model doesn't know about injuries or lineups.
 You don't cover players yet: no player stats, splits, matchups, or how a player is playing.
