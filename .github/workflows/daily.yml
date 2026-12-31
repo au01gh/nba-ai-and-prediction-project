@@ -22,3 +22,4 @@ jobs:
           pip install -r data/requirements.txt
           python data/refresh_nbadb.py
           python data/schedule_update.py
+          python data/load_postseason.py

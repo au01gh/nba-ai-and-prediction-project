@@ -4,6 +4,7 @@
 
 from datetime import date
 from load_clutch import COLUMNS, late_scores, summarize
+from load_postseason import trim_postseason
 from schedule_update import season_file, trim_schedule
 import pandas as pd
 
@@ -20,6 +21,30 @@ raw = pd.DataFrame(
         "awayTeamId": [2, 2, 0]
     })
 assert trim_schedule(raw, [1, 2]).game_id.tolist() == ["0022600001"]
+
+# playoff, play-in, and cup games, without regular season and preseason games
+rows = [
+    ("42500405", None, "NBA Finals", "Game 5"),
+    ("52500101", None, "East Play-In", None),
+    ("62500001", None, "Emirates NBA Cup", "Championship"),
+    ("22500900", None, "Emirates NBA Cup", "East Group A"),
+    ("22500901", None, None, None),
+    ("12500001", None, None, None)
+]
+raw = pd.DataFrame(rows, columns = ["gameId", "gameType", "gameLabel", "gameSubLabel"]).assign(
+    gameDateTimeEst = "2026-01-01 19:30:00",
+    hometeamId = 1,
+    awayteamId = 2,
+    homeScore = 100.0,
+    awayScore = 90.0)
+got = trim_postseason(raw).set_index("game_id")
+assert got["round"].to_dict() == {
+    "0042500405": "Finals",
+    "0052500101": "play-in",
+    "0062500001": "championship",
+    "0022500900": "group"
+}, got
+assert got.event["0022500900"] == "cup" and got.season.unique().tolist() == ["2025-26"]
 
 def play(game, clock, kind, team, home, away, result = None, location = None):
     values = [game, 4, clock, None, 0, kind, team, None, location, home, away, result]
