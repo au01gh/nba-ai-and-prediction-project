@@ -19,7 +19,6 @@ Courtside is a chatbot that answers questions about NBA teams. It covers four ke
 | Type of Question | Reason |
 |---|---|
 | Player stats | The database only has teams |
-| Playoffs, the Play-In, and the NBA Cup Final | The database only has the regular season |
 | Injuries inside a prediction | The model only sees team results, so injuries come from the news |
 | Live scores | The data refreshes once a day |
 | Betting advice, other sports, and general questions | Declined on purpose |
@@ -55,13 +54,15 @@ Note: if Groq hits its limit, the same model on Cloudflare takes over.
   errors
 
 #### Tools
-The tools are in `api/tools`, and they cover team stats, comparing two teams, recent games, rankings, the schedule, clutch stats, late-game records, predictions (for games & the outlook), and news.
+The tools are in `api/tools`, and they cover team stats, comparing two teams, recent games, rankings, the schedule, clutch stats, late-game records, postseason results, predictions (for games, the outlook, playoff series & title chances), and news.
+
+Playoff, Play-In, and NBA Cup results come from `get_postseason`, title chances from `get_title_chances`, and playoff series chances from `get_series_chances`.
 
 ## Data Pipeline
 
 The data comes from [NBA Dataset: Box Scores and
 Stats](https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores) by
-Eoin Moore (CC0: Public Domain). It covers the 2010-11 regular season to the present one. More details are located in [data/NOTES.md](data/NOTES.md).
+Eoin Moore (CC0: Public Domain). It covers the 2010-11 regular season to the present one, plus the postseason and the NBA Cup. More details are located in [data/NOTES.md](data/NOTES.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/data-pipeline-dark.svg">
@@ -71,15 +72,18 @@ Eoin Moore (CC0: Public Domain). It covers the 2010-11 regular season to the pre
 | Job | When | What it does |
 |---|---|---|
 | - | Once | Checks the files and loads every season since 2010-11 |
-| `daily` | 12:50 AM PST | Updates this season's games |
+| `daily` | 12:50 AM PST | Updates this season's games, the schedule, and the postseason & NBA Cup results |
 | `clutch` | 3:48 AM PST every Monday | Turns the play-by-play into clutch stats & late-game scores |
 | `keep-alive` | First day of every month | Creates a dummy commit so GitHub Actions stays active |
 
 ## Database Schema
 
-![Database schema: the teams, games, team_box, schedule, team_clutch, late_scores, and question_log tables](diagrams/database-schema.svg)
+DB migrations can be found in `infra/migrations`.
 
-Note: `question_log` counts questions for the daily limit, and DB migrations are in `infra/migrations`.
+
+![Database schema: the teams, games, team_box, schedule, team_clutch, late_scores, postseason, and question_log tables](diagrams/database-schema.svg)
+
+Note: `question_log` counts questions for the daily limit and `postseason` holds the playoffs, the Play-In & NBA Cup games. 
 
 ## Prediction Model
 
@@ -108,13 +112,14 @@ The [prediction model](https://huggingface.co/au01hf/nba-ai-and-prediction-proje
 
 ## Evaluation
 
-Two evals grade the same 30 questions in different ways: a check eval and a rubric eval.
+Two evals grade the same 35 questions in different ways: a check eval and a rubric eval.
 
 | Category | Questions |
 |---|---|
 | Stats & splits | 8 |
 | Compare & rank | 2 |
-| Schedule & predictions | 8 |
+| Schedule & predictions | 10 |
+| Postseason & NBA Cup | 3 |
 | News | 4 |
 | Out of scope | 8 |
 
@@ -126,13 +131,13 @@ Two evals grade the same 30 questions in different ways: a check eval and a rubr
 - Number: does the number match the database?
 - Behavior: did it do what it's supposed to (e.g., link the question to a source or turn down a betting question)?
 
-The latest run scored 29/30 and uses Cloudflare, which hosts the same AI model as the live site.
+The latest run scored 33/35 and uses Cloudflare, which hosts the same AI model as the live site.
 
 ### Rubric Eval
 
 **The rubric** is for how good the answer is. It's based on [HealthBench](https://openai.com/index/healthbench/), OpenAI's benchmark for health answers, where doctors wrote a list of criteria for each conversation. This one uses the same method for NBA answers:
 
-- There are 200 yes-or-no items across the 30 questions
+- There are 238 yes-or-no items across the 35 questions
 - Good criteria add 1-5 points, while bad criteria take away 2-5 points
 - Score = points earned / most points possible
 
@@ -178,7 +183,6 @@ Note: there are only 4 news questions (due to limits), so one bad answer moves t
 ## What's Next
 
 - Players, including injuries in the predictions
-- Playoffs, the Play-In, and NBA Cup games
 - Recap search with fastembed
 
 ## Reference Links

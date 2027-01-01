@@ -6,6 +6,7 @@ erDiagram
     late_scores }o--|| games : ""
     team_box }o--|| teams : ""
     games }o--|| teams : ""
+    postseason }o--|| teams : ""
     teams ||--o{ schedule : ""
     teams ||--o{ team_clutch : ""
 
@@ -48,6 +49,18 @@ erDiagram
         home_pts int4
         away_pts int4
         home_win int2
+    }
+
+    postseason {
+        game_id text PK
+        game_date date
+        season text
+        event text
+        round text
+        home_team_id int4 FK
+        away_team_id int4 FK
+        home_pts int4
+        away_pts int4
     }
 
     schedule {
