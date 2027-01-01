@@ -125,6 +125,31 @@ agent.litellm.completion = talks_first
 reply = "".join(agent.answer([{"role": "user", "content": "hi"}]))
 assert reply == "Let me check.\n\nThey won.", reply
 
+# giving up without a lookup gets one hidden retry
+def gives_up(then):
+    replies = [[chunk("I don’t have "), chunk("that information.")], *then]
+    calls.clear()
+
+    def fake(**kwargs):
+        calls.append(kwargs["messages"][-1])
+        return iter(replies[len(calls) - 1])
+
+    agent.litellm.completion = fake
+    return "".join(agent.answer([{"role": "user", "content": "hi"}]))
+
+reply = gives_up([[chunk(tool_calls = [tool_call(1)])], [chunk("All five.")]])
+assert reply == "All five.", reply
+assert calls[1] == {"role": "system", "content": agent.LOOK_FIRST}, calls
+
+# a second refusal is shown
+reply = gives_up([[chunk("I don't have player stats.")]])
+assert reply == "I don't have player stats." and len(calls) == 2, reply
+
+# a long answer still streams
+long = [chunk("The Warriors play at home. " * 4), chunk("Then away.")]
+agent.litellm.completion = lambda **kwargs: iter(long)
+assert len(list(agent.answer([{"role": "user", "content": "hi"}]))) > 1
+
 # every tool is described to the model
 names = [tool["function"]["name"] for tool in agent.SCHEMAS]
 assert sorted(names) == sorted(agent.TOOLS) and all(n.startswith("get_") for n in names), names
