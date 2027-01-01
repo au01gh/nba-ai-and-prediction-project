@@ -99,6 +99,11 @@ head = "\n\n---\n\n**Sources**\n\n"
 assert reply == f"Curry is out [1]. Moody too [2][1]. No. [x{head}1. {b}\n2. {a}", reply
 assert "a.com/1" not in calls[1]["content"] and '"id": 2' in calls[1]["content"], calls[1]
 
+# empty brackets are dropped, even when they arrive in two pieces
+agent.litellm.completion = lambda **kwargs: iter([chunk("About 26 % 【"), chunk("】.")])
+reply = "".join(agent.answer([{"role": "user", "content": "hi"}]))
+assert reply == "About 26 %.", reply
+
 # sources are added when the model forgets to cite
 calls.clear()
 agent.litellm.completion = lambda **kwargs: (
