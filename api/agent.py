@@ -128,6 +128,13 @@ NEWS_NOTE = (
     "rookie. End every sentence of news with its article id in square brackets, like [2]."
 )
 
+# the backup model sometimes says this without looking anything up
+GAVE_UP = re.compile(r"(?:do not|don['’]t) (?:currently )?have\b", re.I)
+LOOK_FIRST = (
+    "You called no tool. If a tool could answer the question, call it now. "
+    "If the question is one you don't cover, decline in one sentence and call no tools."
+)
+
 # chat.css styles this list as source cards
 SOURCES = "\n\n---\n\n**Sources**\n\n"
 CITATION = re.compile(r" *\[(\d+(?:\s*,\s*\d+)*)(?:†[^\]]*)?\]")
@@ -245,6 +252,7 @@ def answer(messages):
                 "generation_name": f"round {round_}"
             })
         text, held, wanted = "", "", {}
+        waiting = not calls
 
         for chunk in stream:
             if not chunk.choices:
@@ -257,6 +265,11 @@ def answer(messages):
                 piece = delta.content.replace("【", "[").replace("】", "]")
                 text += piece
                 held += piece
+
+                # hold back the opening until it's clear the model didn't give up
+                if waiting and (len(text) < 100 or GAVE_UP.search(text[:100])):
+                    continue
+
                 # hold back a citation split over two pieces
                 start = held.rfind("[")
 
@@ -276,8 +289,16 @@ def answer(messages):
                 call["name"] += piece.function.name or ""
                 call["arguments"] += piece.function.arguments or ""
 
+        if waiting and not wanted and GAVE_UP.search(text[:100]):
+            calls += 1  # so it only happens once
+            messages += [
+                {"role": "assistant", "content": text},
+                {"role": "system", "content": LOOK_FIRST}
+            ]
+            continue
+
         if held:
-            yield held
+            yield number_sources(held, articles, cited)
 
         if not wanted:
             if articles:
