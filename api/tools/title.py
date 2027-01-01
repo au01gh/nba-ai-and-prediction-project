@@ -105,7 +105,10 @@ def get_title_chances(team = None):
     else:
         result["teams"] = rows[:8]
 
-    note = " It played out the rest of the season 10,000 times. Don't say what drove the chances."
+    note = (
+        " It played out the rest of the season 10,000 times. Don't say what drove the chances. "
+        "If the question names no team, list the top three with their chances."
+    )
     return {**result, "note": CAVEAT + note}
 
 def get_series_chances(team_a, team_b):
@@ -159,5 +162,8 @@ def get_series_chances(team_a, team_b):
             low["name"]: won(met, low)
         },
         "games_counted_through": through,
-        "note": CAVEAT + " Their past games against each other don't change the chance."
+        "note": CAVEAT + (
+            " Don't say what drove the chance. Their past games against each other don't change "
+            "it, so never give them as a reason."
+        )
     }

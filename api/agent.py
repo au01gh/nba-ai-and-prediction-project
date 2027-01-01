@@ -131,20 +131,22 @@ NEWS_NOTE = (
 # the backup model sometimes says this without looking anything up
 GAVE_UP = re.compile(r"(?:do not|don['’]t) (?:currently )?have\b", re.I)
 LOOK_FIRST = (
-    "You called no tool. If a tool could answer the question, call it now. "
-    "If the question is one you don't cover, decline in one sentence and call no tools."
+    "Your tools hold team stats, upcoming games with home or away, past results, predictions, "
+    "and news. If the last question is about any of those, call the matching tool now. "
+    "If it's one you don't cover, like player stats, decline in one sentence and call no tools."
 )
 
 # chat.css styles this list as source cards
 SOURCES = "\n\n---\n\n**Sources**\n\n"
-CITATION = re.compile(r" *\[(\d+(?:\s*,\s*\d+)*)(?:†[^\]]*)?\]")
+# also matches the empty [] the model sometimes writes
+CITATION = re.compile(r" *\[(\d+(?:\s*,\s*\d+)*)?(?:†[^\]]*)?\]")
 
 # renumber citations in the order they appear and add their urls to cited
 def number_sources(text, articles, cited):
     def numbers(match):
         out = ""
 
-        for i in match[1].split(","):
+        for i in (match[1] or "0").split(","):
             if article := articles.get(int(i)):
                 if article["url"] not in cited:
                     cited.append(article["url"])
@@ -291,10 +293,8 @@ def answer(messages):
 
         if waiting and not wanted and GAVE_UP.search(text[:100]):
             calls += 1  # so it only happens once
-            messages += [
-                {"role": "assistant", "content": text},
-                {"role": "system", "content": LOOK_FIRST}
-            ]
+            # leave out what it said, or it repeats itself
+            messages.append({"role": "system", "content": LOOK_FIRST})
             continue
 
         if held:
