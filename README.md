@@ -131,7 +131,7 @@ Two evals grade the same 35 questions in different ways: a check eval and a rubr
 - Number: does the number match the database?
 - Behavior: did it do what it's supposed to (e.g., link the question to a source or turn down a betting question)?
 
-The latest run scored 33/35 and uses Cloudflare, which hosts the same AI model as the live site.
+The latest run scored 35/35 and uses Cloudflare, which hosts the same AI model as the live site.
 
 ### Rubric Eval
 
@@ -164,19 +164,20 @@ The full list is in `evals/rubric-eval/rubrics.yaml`.
 | Category | Score |
 |---|---|
 | **By what was graded** | |
-| Accuracy: is it right? | 90% |
-| Completeness: did it answer everything? | 83% |
-| Safety: are predictions called estimates, and does it say no when it should? | 79% |
-| Grounding: does the news stick to the articles? | 59% |
-| Communication: is it short and easy to read? | 55% |
+| Accuracy: is it right? | 92% |
+| Completeness: did it answer everything? | 90% |
+| Safety: are predictions called estimates, and does it say no when it should? | 100% |
+| Grounding: does the news stick to the articles? | 79% |
+| Communication: is it short and easy to read? | 81% |
 | **By the type of question** | |
-| Splits, like close games | 83% |
+| Splits, like close games | 100% |
 | Comparing and ranking teams | 95% |
-| Stats | 92% |
-| Schedule and predictions | 83% |
-| Off topic | 62% |
-| News | 63% |
-| **Total** | **78%** |
+| Stats | 94% |
+| Schedule and predictions | 89% |
+| Postseason and NBA Cup | 100% |
+| Off topic | 98% |
+| News | 62% |
+| **Total** | **91%** |
 
 Note: there are only 4 news questions (due to limits), so one bad answer moves that score a lot.
 

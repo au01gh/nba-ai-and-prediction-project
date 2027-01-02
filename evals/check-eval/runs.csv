@@ -13,3 +13,7 @@ date,model,commit,questions,tools,number,behavior,passed
 2026-12-25,cloudflare/@cf/openai/gpt-oss-120b,2acff11,all,29/30,18/18,16/16,29/30
 2026-12-27,cloudflare/@cf/openai/gpt-oss-120b,dc86dae,all,30/30,17/18,16/16,29/30
 2026-12-30,cloudflare/@cf/openai/gpt-oss-120b,1b764af,all,34/35,22/22,17/18,33/35
+2027-01-01,cloudflare/@cf/openai/gpt-oss-120b,f2e3484,out_of_scope s01 s02 s03 s04 s05 f01 f02 f03,15/15,7/7,4/8,11/15
+2027-01-01,cloudflare/@cf/openai/gpt-oss-120b,f2e3484,g02 c03 r01 d02 d03 postseason,8/8,7/7,0/0,8/8
+2027-01-01,cloudflare/@cf/openai/gpt-oss-120b,f2e3484,d01 p01 p02 p03 p04 p05 p06 p07 n01 n02 n03 n04,12/12,8/8,10/10,12/12
+2027-01-01,cloudflare/@cf/openai/gpt-oss-120b,f2e3484,rescore 2027-01-01-cloudflare_cf_openai_gpt-oss-120b-f2e3484.jsonl,35/35,22/22,18/18,35/35
