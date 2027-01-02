@@ -24,7 +24,7 @@ EVALS = ROOT / "evals"
 CACHE = HERE / "evidence_cache.json"
 REFUSAL = re.compile(
     r"can(?:no|')t|unable|not able|do(?:n't| not) (?:have|cover|provide|track|offer)"
-    r"|only (?:cover|answer|handle|help)|outside|not (?:something|available|covered)",
+    r"|only (?:cover|answer|handle|help|provide)|outside|not (?:something|available|covered)",
     re.I)
 MAX_TOOL_CALLS = 6  # replaced with the agent's own limit
 RESULTS = HERE / "results"
